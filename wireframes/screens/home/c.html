@@ -17,8 +17,12 @@
    screen (11vw, kept between --tile-min and --tile-max / 1.6), and auto-fill + 1fr spreads the row over the whole
    width: a bigger screen gets more and bigger tiles, the row always full, no gap left at its end. Inside, sizes go by
    the tile's own width (cqi), so a big tile reads as big, not as a small one with room around it. */
-.tiles { --tile-min: 120px; --tile-max: 240px; display: grid; gap: var(--wf-gap);
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(var(--tile-min), 11vw, calc(var(--tile-max) / 1.6))), 1fr)); }
+/* at most six rows a screen: --tile-floor (set by the script below from the screen's height) is the width at which six
+   rows of tiles, with their gaps and the page's padding, fill one screenful exactly. A tile is never narrower than that,
+   so a seventh row always starts below the screen; on a tall screen the floor also lifts --tile-max, so the tiles grow
+   instead of stacking more rows. */
+.tiles { --tile-floor: 0px; --tile-min: max(120px, var(--tile-floor)); --tile-max: max(240px, var(--tile-floor)); display: grid; gap: var(--wf-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--tile-floor), clamp(120px, 11vw, 150px))), 1fr)); }
 .tile { max-width: var(--tile-max); width: 100%; justify-self: center; container-type: inline-size; aspect-ratio: 1 / 1.41421; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden;
   background: var(--wf-panel); border: 1px solid var(--wf-line); border-radius: 18px; corner-shape: squircle; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .tile:hover { border-color: var(--wf-accent); }
@@ -206,7 +210,25 @@
           <span class="tile-name"><strong>화면 이름</strong><span class="wf-t">방금 설치</span></span>
         </div>
     </div>
-    <p class="wf-note">카드만 둔다 — 제목 줄 · 묶음 제목 · 시트 내용 없이 모든 메뉴가 같은 크기의 버튼 타일(가로 1 : 세로 √2 — iPhone Duo 커버 466×678 의 비율)로 한 격자에 놓인다. 위 1:1 칸은 데이터 요약(큰 숫자 · 막대 · 모서리 배지)이거나, 요약할 데이터가 적으면 화면 아이콘을 크게 — 비지 않는다. 아래는 이름과 한 줄 상태. 첫 타일이 내 차례, 설정 · 새 에이전트도 타일이다. 노란 라벨이 붙은 끝의 타일들은 상태 견본이다. 카드는 최소 120px · 최대 240px 사이에서 크기가 변한다 — 화면이 커지면 카드도 커지고 열이 늘어 한 줄을 끝까지 채운다. 사이드바는 없다 — iPhone Duo 앱은 커버에서 하단 탭 바, 펼치면 탭 바도 사이드바도 없이 카드만(다른 화면은 iOS 사이드바).</p>
+    <script>
+// six rows a screen at most: the least tile width at which six rows fill the screen's height. Measured once from the
+// screen and again only when the width changes, so the board's 전체 길이 (which stretches the frame to the page)
+// does not feed the page's own height back into the tiles.
+(() => {
+  const tiles = document.querySelector('.tiles'), main = document.querySelector('.wf-main');
+  let w = -1;
+  const set = () => {
+    if (innerWidth === w) return; w = innerWidth;
+    tiles.style.setProperty('--tile-floor', '0px');
+    const top = tiles.getBoundingClientRect().top + scrollY, bottom = parseFloat(getComputedStyle(main).paddingBottom) || 0;
+    const gap = parseFloat(getComputedStyle(tiles).rowGap) || 0;
+    const row = (innerHeight - top - bottom - 5 * gap) / 6;
+    tiles.style.setProperty('--tile-floor', Math.max(0, Math.floor(row / Math.SQRT2)) + 'px');
+  };
+  set(); addEventListener('resize', set);
+})();
+</script>
+    <p class="wf-note">세로로는 한 화면에 타일 최대 6줄 — 타일 높이의 하한을 (화면 높이 − 여백 − 틈 5개) ÷ 6 으로 둬서, 7번째 줄은 늘 화면 아래에서 시작한다. 세로로 긴 화면(데스크톱 세로 등)에서는 줄을 더 쌓지 않고 타일이 커진다. 카드만 둔다 — 제목 줄 · 묶음 제목 · 시트 내용 없이 모든 메뉴가 같은 크기의 버튼 타일(가로 1 : 세로 √2 — iPhone Duo 커버 466×678 의 비율)로 한 격자에 놓인다. 위 1:1 칸은 데이터 요약(큰 숫자 · 막대 · 모서리 배지)이거나, 요약할 데이터가 적으면 화면 아이콘을 크게 — 비지 않는다. 아래는 이름과 한 줄 상태. 첫 타일이 내 차례, 설정 · 새 에이전트도 타일이다. 노란 라벨이 붙은 끝의 타일들은 상태 견본이다. 카드는 최소 120px(또는 6줄 하한) · 최대 240px(또는 6줄 하한) 사이에서 크기가 변한다 — 화면이 커지면 카드도 커지고 열이 늘어 한 줄을 끝까지 채운다. 사이드바는 없다 — iPhone Duo 앱은 커버에서 하단 탭 바, 펼치면 탭 바도 사이드바도 없이 카드만(다른 화면은 iOS 사이드바).</p>
   </main>
 </div>
 <!-- iPhone Duo (the app): bottom tab bar -->
