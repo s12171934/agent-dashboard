@@ -13,26 +13,28 @@
 /* Home C: the home is the menu. Every menu is the same tile, a button 1 wide by √2 tall (the iPhone Duo cover, 466×678, is near 1:√2): a 1:1 square on top that
    sums up the screen's data (a big number, a bar, a badge in the corner when something waits), the name below.
    data-menu="<screen>" names the screen a tile stands for (the board's 화면 내용 hides the tile when it is off). */
-/* size: a tile is never narrower than --tile-min nor wider than --tile-max. The column's least width grows with the
-   screen (11vw, kept between --tile-min and --tile-max / 1.6), and auto-fill + 1fr spreads the row over the whole
-   width: a bigger screen gets more and bigger tiles, the row always full, no gap left at its end. Inside, sizes go by
-   the tile's own width (cqi), so a big tile reads as big, not as a small one with room around it. */
-.tiles { --tile-min: 120px; --tile-max: 240px; display: grid; gap: var(--wf-gap);
+/* size: a tile is never narrower than --tile-min nor wider than --tile-max. The script at the end lays them out: of
+   every column count it takes the one whose tiles come out biggest while all of them fit the screen with no scroll
+   (rows × height within the room under the grid's top, what follows it kept in view); when even --tile-min tiles
+   do not all fit, they stay at the column count that keeps them at least --tile-min wide and the page scrolls.
+   The rule below is the stand-in before the script runs. Inside, sizes go by the tile's own width (cqi), so a big
+   tile reads as big, not as a small one with room around it. */
+.tiles { --tile-min: 120px; --tile-max: 240px; display: grid; gap: var(--wf-gap); justify-content: center;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(var(--tile-min), 11vw, calc(var(--tile-max) / 1.6))), 1fr)); }
 .tile { max-width: var(--tile-max); width: 100%; justify-self: center; container-type: inline-size; aspect-ratio: 1 / 1.41421; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden;
   background: var(--wf-panel); border: 1px solid var(--wf-line); border-radius: 18px; corner-shape: squircle; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .tile:hover { border-color: var(--wf-accent); }
 /* the 1:1 summary */
 .tile-sum { aspect-ratio: 1 / 1; width: 100%; flex: none; position: relative; display: flex; flex-direction: column; justify-content: center; gap: 6px;
-  padding: 12px; background: var(--wf-bg); border-bottom: 1px solid var(--wf-line); font-variant-numeric: tabular-nums; }
+  padding: clamp(8px, 7cqi, 14px); overflow: hidden; background: var(--wf-bg); border-bottom: 1px solid var(--wf-line); font-variant-numeric: tabular-nums; }
 .tile-sum .big { font-size: clamp(20px, 19cqi, 40px); font-weight: 700; line-height: 1; }
 .tile-sum .unit { color: var(--wf-muted); font-size: 12px; }
 .tile-sum .wf-seg { min-width: 0; }
 .tile-sum .wf-t { font-size: 11px; }
 .tile-sum > .corner { position: absolute; top: 8px; right: 8px; }
-.tile-sum .mini { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.tile-sum .mini > span { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 8px; background: var(--wf-panel); font-size: 11px; color: var(--wf-muted); }
-.tile-sum .mini b { font-size: 18px; color: var(--wf-ink); }
+.tile-sum .mini { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(3px, 3cqi, 6px); }
+.tile-sum .mini > span { display: flex; flex-direction: column; gap: 1px; padding: clamp(3px, 3.5cqi, 6px); border-radius: 8px; background: var(--wf-panel); font-size: clamp(10px, 7.5cqi, 12px); color: var(--wf-muted); }
+.tile-sum .mini b { font-size: clamp(13px, 11cqi, 20px); color: var(--wf-ink); }
 .tile-sum .mini b.hot { color: var(--wf-hot); } .tile-sum .mini b.bad { color: var(--wf-bad); } .tile-sum .mini b.msg { color: var(--wf-msg); }
 .tile-sum .plan { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 4px; align-items: center; font-size: 10px; }
 /* the name */
@@ -44,8 +46,6 @@
 .tile.add .tile-sum { background: transparent; border-bottom-style: dashed; }
 /* the Duo app: the same rule (three a row on the cover, more unfolded), a tighter gap and padding */
 .wf-app .tiles { gap: 8px; }
-.wf-app .tile-sum { padding: 8px; gap: 4px; }
-.wf-app .tile-sum .mini { gap: 4px; } .wf-app .tile-sum .mini > span { padding: 3px 4px; } .wf-app .tile-sum .mini b { font-size: 14px; }
 .wf-app .tile-name { padding: 4px 8px; }
 
 /* every square shows something: a small icon in its corner beside the data, or — when the screen has little to
@@ -206,7 +206,7 @@
           <span class="tile-name"><strong>화면 이름</strong><span class="wf-t">방금 설치</span></span>
         </div>
     </div>
-    <p class="wf-note">카드만 둔다 — 제목 줄 · 묶음 제목 · 시트 내용 없이 모든 메뉴가 같은 크기의 버튼 타일(가로 1 : 세로 √2 — iPhone Duo 커버 466×678 의 비율)로 한 격자에 놓인다. 위 1:1 칸은 데이터 요약(큰 숫자 · 막대 · 모서리 배지)이거나, 요약할 데이터가 적으면 화면 아이콘을 크게 — 비지 않는다. 아래는 이름과 한 줄 상태. 첫 타일이 내 차례, 설정 · 새 에이전트도 타일이다. 노란 라벨이 붙은 끝의 타일들은 상태 견본이다. 카드는 최소 120px · 최대 240px 사이에서 크기가 변한다 — 화면이 커지면 카드도 커지고 열이 늘어 한 줄을 끝까지 채운다. 사이드바는 없다 — iPhone Duo 앱은 커버에서 하단 탭 바, 펼치면 탭 바도 사이드바도 없이 카드만(다른 화면은 iOS 사이드바).</p>
+    <p class="wf-note">카드만 둔다 — 제목 줄 · 묶음 제목 · 시트 내용 없이 모든 메뉴가 같은 크기의 버튼 타일(가로 1 : 세로 √2 — iPhone Duo 커버 466×678 의 비율)로 한 격자에 놓인다. 위 1:1 칸은 데이터 요약(큰 숫자 · 막대 · 모서리 배지)이거나, 요약할 데이터가 적으면 화면 아이콘을 크게 — 비지 않는다. 아래는 이름과 한 줄 상태. 첫 타일이 내 차례, 설정 · 새 에이전트도 타일이다. 노란 라벨이 붙은 끝의 타일들은 상태 견본이다. 카드는 최소 120px · 최대 240px 사이에서, 스크롤 없이 화면에 모두 들어가는 가장 큰 크기로 자동 배치된다(열 수도 그에 맞춰). 최소 크기로도 다 들어가지 않으면 최소 크기 이상을 지키는 가장 많은 열로 놓고 스크롤한다. 사이드바도 탭 바도 없다 — iPhone 앱도 카드만(다른 화면은 iOS 사이드바).</p>
   </main>
 </div>
 <!-- iPhone Duo (the app): bottom tab bar -->
@@ -217,5 +217,50 @@
 <aside class="wf-half">
   <div class="wf-row" data-shell><span class="wf-btn on" data-to="home">홈</span><span class="wf-btn" data-to="agents">에이전트</span><span class="wf-btn" data-to="decide" data-slot="nav" data-plugin="decisions">결정<span class="wf-tag hot">3</span></span><span class="wf-btn" data-to="tests">테스트</span><span class="wf-btn" data-to="more">더 보기</span></div>
 </aside>
+<script>
+// Home C's layout: the biggest tiles (between --tile-min and --tile-max, 1:√2) that put every visible tile on the
+// screen with no scroll; if --tile-min is still too big, as many --tile-min-or-wider columns as fit, and a scroll.
+(() => {
+  const grid = document.querySelector('.tiles'), R = 1.41421;
+  const px = (el, k) => parseFloat(getComputedStyle(el).getPropertyValue(k)) || 0;
+  let busy = false;
+  const fit = () => {
+    if (busy) return; busy = true;
+    const n = [...grid.children].filter(t => getComputedStyle(t).display !== 'none').length;
+    const min = px(grid, '--tile-min'), max = px(grid, '--tile-max'), g = px(grid, 'column-gap');
+    const W = grid.clientWidth;
+    // the scrolling box: the page, or the screen itself where it scrolls on its own (half folded, laptop)
+    const scr = document.querySelector('.wf-screen');
+    const box = scr && /auto|scroll/.test(getComputedStyle(scr).overflowY) ? scr : document.documentElement;
+    const top = grid.getBoundingClientRect().top - (box === document.documentElement ? 0 : box.getBoundingClientRect().top) + box.scrollTop;
+    // what comes after the grid stays in view too: from the grid's bottom to the last shown sibling's (margins
+    // included), and the bottom paddings
+    const main = grid.parentElement, gb = grid.getBoundingClientRect().bottom;
+    let after = px(main, 'padding-bottom') + px(document.body, 'padding-bottom');
+    const last = [...main.children].reverse().find(e => e.getClientRects().length);
+    if (last && last !== grid) after += last.getBoundingClientRect().bottom + px(last, 'margin-bottom') - gb;
+    const H = box.clientHeight - top - after;
+    let best = null;
+    for (let c = 1; c <= n; c++) {
+      const w = Math.min(max, (W - (c - 1) * g) / c);
+      if (w < min) break;
+      const rows = Math.ceil(n / c), h = rows * w * R + (rows - 1) * g;
+      if (h <= H && (!best || w > best.w)) best = { c, w };
+    }
+    if (!best) {  // not even --tile-min fits: the most columns that keep tiles at least --tile-min, and a scroll
+      const c = Math.max(1, Math.floor((W + g) / (min + g)));
+      best = { c, w: Math.min(max, (W - (c - 1) * g) / c) };
+    }
+    grid.style.gridTemplateColumns = `repeat(${best.c}, ${Math.floor(best.w * 100) / 100}px)`;
+    grid.dataset.fit = `${best.c}×${Math.ceil(n / best.c)} ${Math.round(best.w)}px`;
+    requestAnimationFrame(() => { busy = false; });
+  };
+  new ResizeObserver(fit).observe(document.documentElement);
+  new ResizeObserver(fit).observe(grid.parentElement);
+  // the board hides tiles and areas by putting a <style> in the head
+  new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, characterData: true });
+  addEventListener('resize', fit); fit();
+})();
+</script>
 </body>
 </html>
