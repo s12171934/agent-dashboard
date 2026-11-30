@@ -7,6 +7,8 @@ const ST = { none: '미작성', draft: '시안', picked: '확정', dropped: '보
 const KEY = 'wfboard.v1';
 
 let M = null, ver = '', edgesFrom = new Map();
+// the home's buttons: the home variant shown (the picked one first) and the screens it has a tile for (data-menu)
+let HOME = null;
 const S = { view: 'grid', widths: null, group: '', status: '', variants: 'all', full: false, slots: false, actual: false, zoom: 0.24, pick: {},
   hideAreas: [], hideSlots: [], hideScreens: [], sideClosed: false,
   acc: { widths: false, filter: true, screens: false, frame: true, areas: false, slotlist: false } };
@@ -73,6 +75,7 @@ async function readEdges() {
         // the shell's navigation (data-shell: sidebar, dock, the sheet's nav row) leads everywhere; only the screen's own links count
         const doc = new DOMParser().parseFromString(await (await fetch(url(v.file), { cache: 'no-store' })).text(), 'text/html');
         for (const n of doc.querySelectorAll('[data-slot]')) slots.set(n.dataset.slot, (slots.get(n.dataset.slot) || 0) + 1);
+        if (sc.id === 'home' && v === use[0]) HOME = { file: v.file, menus: new Set([...doc.querySelectorAll('[data-menu]')].map(n => n.dataset.menu)) };
         doc.querySelectorAll('[data-shell]').forEach(n => n.remove());
         for (const n of doc.querySelectorAll('[data-to]')) if (n.dataset.to !== sc.id) to.add(n.dataset.to);
       } catch {}
@@ -167,6 +170,9 @@ function renderGrid(b) {
         out += `<b>${esc(sc.name)}</b><span class="v"><span class="st ${st}">${ST[st]}</span><code>${esc(sc.id)}</code></span>`;
         if (S.variants === 'one' && sc.variants.length > 1)
           out += `<div class="tabs">${sc.variants.map(x => `<button data-pick="${sc.id}" data-v="${x.id}" aria-pressed="${x === v}">${esc(x.id.toUpperCase())}</button>`).join('')}</div>`;
+        // every screen shows its home button beside it: the home's own tile for it, cut out (home c.html?tile=<id>)
+        if (HOME?.menus.has(sc.id)) out += `<div class="htile" title="홈 버튼 시안"><small>홈 버튼</small><iframe src="${esc(url(HOME.file + '?tile=' + sc.id))}" data-file="${esc(HOME.file)}" loading="lazy" tabindex="-1" title="${esc(sc.name)} 홈 버튼"></iframe></div>`;
+        else if (HOME && sc.id !== 'home') out += `<div class="htile none"><small>홈 버튼 없음</small>홈 메뉴가 아닌 화면 — 다른 화면에서 들어온다</div>`;
         if (to.length) out += `<div class="to">→ ${to.map(x => `<a href="#" data-goto="${x.id}">${esc(x.name)}</a>`).join(', ')}${e.from === 'current' ? ' <small>(현행)</small>' : ''}</div>`;
       }
       if (v && (rows.length > 1 || v.note)) out += `<div class="v"><span class="st ${v.status}">${esc(v.id.toUpperCase())} · ${ST[v.status] || v.status}</span></div>${v.note ? `<div class="to">${esc(v.note)}</div>` : ''}`;

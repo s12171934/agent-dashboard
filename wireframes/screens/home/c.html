@@ -71,6 +71,14 @@
 .tile.stale .tile-sum { opacity: .55; }
 .tile.stale .tile-sum::after { content: "끊김"; position: absolute; top: 8px; right: 8px; font-size: 10px; color: var(--wf-muted); }
 .tile.off { opacity: .5; border-style: dashed; }
+/* ?tile=<screen> (the board's 홈 버튼): the one tile, the whole frame, no shell around it */
+html.wf-tile-only, html.wf-tile-only body { background: transparent !important; padding: 0 !important; min-height: 0 !important; overflow: hidden; }
+html.wf-tile-only body::before, html.wf-tile-only body::after,
+html.wf-tile-only :is(.wf-dock, .wf-half, .wf-side, .wf-sidetoggle, .wf-scrim, .wf-note) { display: none !important; }
+html.wf-tile-only .wf-screen, html.wf-tile-only .wf-main { display: block; min-height: 0 !important; padding: 0 !important; }
+html.wf-tile-only .tiles { display: block !important; }
+html.wf-tile-only .tile:not(.wf-tile-sel) { display: none !important; }
+html.wf-tile-only .tile { max-width: none; width: 100%; }
 </style>
 </head>
 <body>
@@ -218,9 +226,17 @@
   <div class="wf-row" data-shell><span class="wf-btn on" data-to="home">홈</span><span class="wf-btn" data-to="agents">에이전트</span><span class="wf-btn" data-to="decide" data-slot="nav" data-plugin="decisions">결정<span class="wf-tag hot">3</span></span><span class="wf-btn" data-to="tests">테스트</span><span class="wf-btn" data-to="more">더 보기</span></div>
 </aside>
 <script>
+// ?tile=<screen>: only that screen's tile, filling the frame — the board shows it beside the screen as its home button
+(() => {
+  const id = new URLSearchParams(location.search).get('tile');
+  if (!id) return;
+  document.documentElement.classList.add('wf-tile-only');
+  document.querySelector(`.tile[data-menu="${CSS.escape(id)}"]`)?.classList.add('wf-tile-sel');
+})();
 // Home C's layout: the biggest tiles (between --tile-min and --tile-max, 1:√2) that put every visible tile on the
 // screen with no scroll; if --tile-min is still too big, as many --tile-min-or-wider columns as fit, and a scroll.
 (() => {
+  if (document.documentElement.classList.contains('wf-tile-only')) return;
   const grid = document.querySelector('.tiles'), R = 1.41421;
   const px = (el, k) => parseFloat(getComputedStyle(el).getPropertyValue(k)) || 0;
   let busy = false;

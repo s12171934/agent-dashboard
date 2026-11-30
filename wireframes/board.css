@@ -79,6 +79,10 @@ body.side-closed #board { padding-left: 48px; }
 .g-label { position: sticky; left: -16px; background: var(--bg); padding: 4px 8px 4px 0; z-index: 1; }
 .g-label b { display: block; font-size: 14px; }
 .g-label .v { display: inline-flex; gap: 6px; align-items: center; margin-top: 4px; color: var(--muted); }
+.g-label .htile { margin-top: 8px; width: 120px; }
+.g-label .htile.none { color: var(--muted); font-size: 11px; border: 1px dashed var(--line); border-radius: 8px; padding: 6px 8px; }
+.g-label .htile small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+.g-label .htile iframe { display: block; width: 120px; height: 170px; border: 0; background: transparent; pointer-events: none; color-scheme: normal; }
 .g-label .to { margin-top: 6px; color: var(--muted); font-size: 11px; }
 .g-label .to a { color: var(--accent); text-decoration: none; }
 .g-label .tabs { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
