@@ -5,365 +5,225 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>홈 화면 편집 · 와이어프레임</title>
-<!-- Plugin-filled areas carry data-slot="<slot>" data-plugin="<plugin id>" (FLOW.md 「컨셉」); the core's own parts carry none.
-     Copy this file to screens/<screen id>/<variant>.html (a.html, b.html …). Only wf.css and wf.js, nothing else, no real data.
-     Keep the shell (sidebar · dock · half sheet) as it is: mark the current screen with class "on" and change only <main> and the sheet's lower part. -->
+<!-- Compose: home C in edit mode. Home C has one tile size and lays itself out (see home/c.html), so editing is only
+     the order and which menus show: drag a tile to move it, − to hide it, + in 「숨긴 메뉴」 to bring it back.
+     No sidebar, like the home it edits. -->
 <link rel="stylesheet" href="../../wf.css">
 <script src="../../wf.js"></script>
 <style>
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.run-lane { display: grid; align-items: center; gap: 6px 10px; padding: 6px; border-bottom: 1px solid var(--wf-line);
-  font-size: 11px; font-variant-numeric: tabular-nums; min-width: 0; }
-.run-name { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit;
-  font: inherit; text-align: left; cursor: pointer; min-width: 0; list-style: none; }
-.run-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.run-name::-webkit-details-marker { display: none; }
-.run-workers, .run-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; min-width: 0; }
-.run-counts, .run-cost, .run-report { white-space: nowrap; }
-.run-counts .has-msg, .run-report.has-msg { color: var(--wf-msg); font-weight: 700; }
-.run-counts .has-gate { color: var(--wf-hot); font-weight: 700; }
-.run-cost { text-align: right; }
-.run-lane .wf-seg { min-width: 0; }
-.run-lane .wf-chip { gap: 3px; }
-@media (max-width: 1100px) { .run-lane.more-runs { display: none; } }
+/* home C's tile, as it is there (keep in step with home/c.html) */
+.tiles { --tile-min: 120px; --tile-max: 240px; display: grid; gap: var(--wf-gap); justify-content: center;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(var(--tile-min), 11vw, calc(var(--tile-max) / 1.6))), 1fr)); }
+.tile { max-width: var(--tile-max); width: 100%; justify-self: center; container-type: inline-size; aspect-ratio: 1 / 1.41421; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden;
+  background: var(--wf-panel); border: 1px solid var(--wf-line); border-radius: 18px; corner-shape: squircle; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.tile:hover { border-color: var(--wf-accent); }
+/* the 1:1 summary */
+.tile-sum { aspect-ratio: 1 / 1; width: 100%; flex: none; position: relative; display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  padding: clamp(8px, 7cqi, 14px); overflow: hidden; background: var(--wf-bg); border-bottom: 1px solid var(--wf-line); font-variant-numeric: tabular-nums; }
+.tile-sum .big { font-size: clamp(20px, 19cqi, 40px); font-weight: 700; line-height: 1; }
+.tile-sum .unit { color: var(--wf-muted); font-size: 12px; }
+.tile-sum .wf-seg { min-width: 0; }
+.tile-sum .wf-t { font-size: 11px; }
+.tile-sum > .corner { position: absolute; top: 8px; right: 8px; }
+.tile-sum .mini { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(3px, 3cqi, 6px); }
+.tile-sum .mini > span { display: flex; flex-direction: column; gap: 1px; padding: clamp(3px, 3.5cqi, 6px); border-radius: 8px; background: var(--wf-panel); font-size: clamp(10px, 7.5cqi, 12px); color: var(--wf-muted); }
+.tile-sum .mini b { font-size: clamp(13px, 11cqi, 20px); color: var(--wf-ink); }
+.tile-sum .mini b.hot { color: var(--wf-hot); } .tile-sum .mini b.bad { color: var(--wf-bad); } .tile-sum .mini b.msg { color: var(--wf-msg); }
+.tile-sum .plan { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 4px; align-items: center; font-size: 10px; }
+/* the name */
+.tile-name { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 12px; min-height: 0; }
+.tile-name strong { font-size: clamp(13px, 9cqi, 17px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-name .wf-t { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.turn { border-color: var(--wf-hot); }
+.tile.add { border-style: dashed; background: transparent; }
+.tile.add .tile-sum { background: transparent; border-bottom-style: dashed; }
+/* the Duo app: the same rule (three a row on the cover, more unfolded), a tighter gap and padding */
+.wf-app .tiles { gap: 8px; }
+.wf-app .tile-name { padding: 4px 8px; }
 
-.home-panels { grid-auto-rows: minmax(48px, auto); }
-.home-lead, .home-metrics, .home-metric-pair { display: contents; }
-.home-panels .wf-mhead, .home-sheet-grid .wf-mhead { min-width: 0; }
-.home-panels .wf-mhead h2, .home-sheet-grid .wf-mhead h2 { font-size: 13px; }
-.module-link { border: 0; background: none; color: inherit; font: inherit; padding: 0; text-align: left; }
-.inbox-row { width: 100%; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
-.inbox-row .wf-tag { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.run-summary .wf-mbody { container-type: inline-size; }
-.run-summary .run-lane { grid-template-columns: minmax(78px, 1fr) minmax(55px, 1fr) minmax(60px, .9fr) auto auto auto; }
-.run-summary .wf-chip { padding-right: 4px; }
-.home-panels .run-lane.more-runs { display: none; }
-.completed-line { padding: 5px 6px 0; font-size: 11px; }
-.metric-data { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; font-variant-numeric: tabular-nums; }
-.metric-data strong { font-size: 22px; line-height: 1.2; }
-.metric-detail { display: grid; gap: 5px; }
-.metric-detail .wf-seg { min-width: 0; }
-.metric-labels { display: flex; flex-wrap: wrap; gap: 3px 8px; }
-.metric-labels > span { white-space: nowrap; }
-.metric-labels .wf-dot { display: inline-block; margin-right: 3px; width: 6px; height: 6px; }
-.plan-line { display: grid; grid-template-columns: 20px minmax(0, 1fr) 32px; gap: 5px; align-items: center; font-size: 11px; font-variant-numeric: tabular-nums; }
-.panel-menu { margin-left: 1px; padding: 0 3px; border: 0; background: none; color: inherit; font: inherit; }
-@container (max-width: 490px) {
-  .run-summary .run-lane { grid-template-columns: minmax(0, 1fr) minmax(52px, .8fr) auto auto; gap: 4px 6px; }
-  .run-summary .run-name { grid-column: 1 / 3; }
-  .run-summary .wf-seg { grid-column: 3 / 5; min-width: 74px; }
-}
-@media (width > 1100px) and (height >= 1600px) {
-  .home-panels .run-lane.more-runs { display: grid; }
-  .home-panels .run-summary { --rows: 6 !important; }
-  .home-panels .inbox { --rows: 3 !important; }
-  .home-panels .home-metric { --span: 6 !important; --rows: 3 !important; }
-}
-@media (width > 500px) and (width <= 1100px) {
-  :root:not(.wf-app) .home-lead .inbox { --span: 5 !important; }
-  :root:not(.wf-app) .home-lead .run-summary { --span: 7 !important; }
-}
-.wf-app .home-panels, .home-sheet-grid { grid-auto-rows: auto; grid-auto-flow: row; }
-.wf-app .home-panels .wf-module, .home-sheet-grid .wf-module { grid-row: auto; }
-.wf-app .home-metric.half { grid-column: span 6; }
-:root.wf-app:not([data-posture]) .home-lead,
-:root.wf-app:not([data-posture]) .home-metrics { display: grid; grid-column: span 12; }
-:root.wf-app:not([data-posture]) .home-metric-pair { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
-@media (width > 500px) and (width <= 1100px) {
-  :root.wf-app:not([data-posture]) .home-lead, :root.wf-app:not([data-posture]) .home-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  :root.wf-app:not([data-posture]) .home-lead > .wf-module { grid-column: auto; }
-}
-@media (501px <= width <= 760px) {
-  :root.wf-app:not([data-posture]) .home-metric-pair > .wf-module { grid-column: span 12; }
-}
-:root[data-posture] .home-page .home-metrics { display: none; }
-:root.wf-app[data-posture="book"] .home-page .home-panels { margin-right: 14px; }
+/* every square shows something: a small icon in its corner beside the data, or — when the screen has little to
+   sum up — the icon itself, large in the middle, with its one line under it */
+.tile-sum > .ico { position: absolute; top: 8px; left: 10px; font-size: 15px; color: var(--wf-muted); line-height: 1; }
+.tile-sum > .ico + * , .tile-sum > .corner + * { margin-top: 10px; }
+.tile-sum .ico-big { align-self: center; display: grid; place-items: center; width: 52%; aspect-ratio: 1; border-radius: 22.5%; corner-shape: squircle;
+  background: var(--wf-fill); color: var(--wf-ink); font-size: clamp(22px, 22cqi, 48px); line-height: 1; }
+.tile-sum .sum-line { align-self: center; font-size: 12px; color: var(--wf-muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tile-sum .sum-line b { color: var(--wf-ink); font-size: 15px; }
+.tile.add .ico-big { background: transparent; border: 2px dashed var(--wf-line); color: var(--wf-muted); }
+.wf-app .tile-sum > .ico { top: 6px; left: 8px; font-size: 13px; }
 
-.compose-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
-.compose-toolbar h1 { white-space: nowrap; }
-.compose-actions { gap: 4px; }
-.compose-actions .wf-btn { padding: 4px 9px; }
-.compose-device { align-self: flex-start; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
-.compose-device .wf-input { min-width: 0; padding: 4px 7px; color: var(--wf-ink); }
-.compose-canvas { min-width: 0; }
-.compose-canvas .wf-add { grid-column: span 12; color: var(--wf-ink); text-decoration: none; background: var(--wf-panel); }
-.panel-catalog { width: min(360px, calc(100% - 24px)); min-width: 0; z-index: 4; }
-:root:not([data-posture]) .panel-catalog { display: flex !important; flex-direction: column; gap: 9px; position: fixed;
-  border: 1px solid var(--wf-line); border-radius: 10px; padding: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / .12);
-  background: var(--wf-panel); overflow: auto; }
-:root:not([data-posture]) .panel-catalog > [data-shell] { display: none; }
-.catalog-header { gap: 5px; }
-.catalog-header .wf-btn { padding: 2px 8px; }
-.catalog-list { display: grid; gap: 2px; min-height: 50px; overflow: auto; }
-.catalog-group { padding-block: 4px; border-top: 1px solid var(--wf-line); }
-.catalog-group h3 { font-size: 11px; font-weight: 600; }
-.catalog-group label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding-block: 2px; font-size: 12px; }
-.catalog-group label:has(input:checked) { background: var(--wf-fill); border-radius: 5px; font-weight: 700; }
-.catalog-group label input { margin: 1px 3px; }
-.size-preview { min-width: 0; margin: 0; padding: 5px; border: 1px solid var(--wf-line); border-radius: 6px; }
-.size-preview-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
-.size-preview-grid label { display: grid; justify-items: start; gap: 4px; min-width: 0; border: 1px solid var(--wf-line);
-  border-radius: 5px; padding: 4px; font-size: 10px; }
-.size-preview-grid label:has(input:checked) { border-color: var(--wf-ink); background: var(--wf-bg); }
-.size-preview-grid input { margin: 0 3px 0 0; vertical-align: middle; }
-.size-preview-grid .wf-line { height: 3px; }
-.size-preview-grid strong { white-space: nowrap; }
-.catalog-add { align-self: flex-end; padding: 3px 11px; }
-@media (width > 500px) {
-  :root:not(.wf-app) .panel-catalog { top: 104px; right: 18px; max-height: min(620px, calc(100dvh - 122px)); }
-  :root:not(.wf-app) .compose-canvas { margin-right: 372px; }
-  :root.wf-app:not([data-posture]) .panel-catalog { top: 112px; bottom: 78px; right: 12px; left: calc(50% + 14px); width: auto; }
-  :root.wf-app:not([data-posture]) .compose-page .compose-canvas { width: calc(50% - 14px); }
-  :root.wf-app:not([data-posture]) .compose-page .home-lead, :root.wf-app:not([data-posture]) .compose-page .home-metrics { grid-template-columns: minmax(0,1fr); }
-}
-@media (501px <= width <= 1100px) {
-  :root:not(.wf-app) .panel-catalog { width: 300px; }
-  :root:not(.wf-app) .compose-canvas { margin-right: 312px; }
-  :root:not(.wf-app) .compose-page .home-lead > .wf-module { --span: 12 !important; --rows: 1 !important; }
-  :root:not(.wf-app) .compose-page .home-metric { --span: 6 !important; --rows: 1 !important; }
-}
-@media (width <= 500px) {
-  :root:not([data-posture]) .panel-catalog { left: 0; right: 0; bottom: 78px; width: auto; max-height: 46dvh; border-radius: 12px 12px 0 0; }
-  .compose-page { padding-bottom: calc(46dvh + 90px) !important; }
-}
-:root[data-posture] .panel-catalog { width: auto; }
-:root[data-posture="book"] .panel-catalog { width: calc(50% - 14px); }
+/* edit mode */
+.compose-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: var(--wf-gap); }
+.compose-bar h1 { white-space: nowrap; }
+.compose-bar .wf-t { flex: 1 1 200px; }
+.compose-bar .wf-row { gap: 4px; }
+.tiles .tile { position: relative; cursor: grab; border-style: dashed; border-color: var(--wf-accent); animation: wobble .5s ease-in-out infinite alternate; }
+.tiles .tile:nth-child(2n) { animation-delay: -.25s; }
+@keyframes wobble { from { rotate: -.6deg; } to { rotate: .6deg; } }
+@media (prefers-reduced-motion: reduce) { .tiles .tile { animation: none; } }
+.tiles .tile .corner { display: none; }               /* the badges make room for the edit controls */
+.ed-hide, .ed-pin { position: absolute; z-index: 2; top: 6px; right: 6px; }
+.ed-hide { width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--wf-ink); color: var(--wf-panel); font: 700 16px/1 inherit; cursor: pointer; }
+.ed-pin { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--wf-fill); color: var(--wf-muted); }
+.tile-name { padding-right: 24px; }
+.ed-grip { position: absolute; top: calc(100cqi + 6px); right: 10px; color: var(--wf-muted); font-weight: 400; }
+.tiles .tile.turn .ed-grip { display: none; }
+.tiles .tile.turn { cursor: default; border-style: solid; border-color: var(--wf-hot); }
+.tiles .tile.lift { z-index: 3; animation: none; rotate: -3deg; scale: 1.05; box-shadow: 0 10px 28px rgb(0 0 0 / .22); cursor: grabbing; }
+.tiles .tile.drop { animation: none; display: grid; place-items: center; background: transparent; border: 2px dashed var(--wf-line); cursor: default; }
+.drop-label { font-size: 11px; color: var(--wf-muted); }
+.tiles .tile.add { animation: none; border-color: var(--wf-line); cursor: pointer; }
+/* 숨긴 메뉴: hidden menus, small, + brings one back to the end of the grid */
+.tray { margin-top: calc(var(--wf-gap) * 1.5); padding-top: 10px; border-top: 1px solid var(--wf-line); }
+.tray h2 { font-size: 13px; margin-bottom: 8px; }
+.tray-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.tray-item { position: relative; width: 84px; container-type: inline-size; display: grid; gap: 4px; justify-items: center; opacity: .6; }
+.tray-item .tile-sum { border: 1px dashed var(--wf-line); border-radius: 16px; corner-shape: squircle; }
+.tray-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ed-show { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: var(--wf-accent); color: #fff; font: 700 15px/1 inherit; cursor: pointer; }
 </style>
 </head>
 <body>
 <div class="wf-screen">
-  <!-- shell: full sidebar on desktop, icon rail on tablet; on iPhone Duo (the app) a bottom tab bar instead: the dock, or the sheet's first row half folded -->
-  <nav class="wf-side" data-shell>
-    <span class="wf-btn on" data-to="home"><i class="wf-ico"></i><span class="wf-lbl">홈</span></span>
-    <span class="wf-btn" data-to="agents"><i class="wf-ico"></i><span class="wf-lbl">에이전트</span></span>
-    <span class="wf-btn" data-to="decide" data-slot="nav" data-plugin="decisions"><i class="wf-ico"></i><span class="wf-lbl">결정</span><span class="wf-tag hot">3</span></span>
-    <span class="wf-btn" data-to="worktrees" data-slot="nav" data-plugin="qa-review"><i class="wf-ico"></i><span class="wf-lbl">리뷰</span></span>
-    <span class="wf-btn" data-to="tests" data-slot="nav" data-plugin="tests"><i class="wf-ico"></i><span class="wf-lbl">테스트</span></span>
-    <p class="wf-t wf-hide-tablet wf-hide-fold">도구</p>
-    <span class="wf-btn wf-hide-tablet wf-hide-fold" data-to="projects"><span class="wf-lbl">프로젝트</span></span>
-    <span class="wf-btn wf-hide-tablet wf-hide-fold" data-to="designs"><span class="wf-lbl">설계문서</span></span>
-    <span class="wf-btn wf-hide-tablet wf-hide-fold" data-to="trees"><span class="wf-lbl">워크트리</span></span>
-    <span class="wf-btn wf-hide-tablet wf-hide-fold" data-to="devices"><span class="wf-lbl">실기기</span></span>
-    <span class="wf-btn wf-hide-tablet wf-hide-fold" data-to="media"><span class="wf-lbl">녹화 영상</span></span>
-    <span class="wf-btn wf-hide-tablet wf-hide-fold" data-to="more"><span class="wf-lbl">더 보기</span></span>
-    <span class="wf-btn wf-only-tablet wf-only-fold" data-to="more"><i class="wf-ico"></i></span>
-    <span class="wf-grow"></span>
-    <span class="wf-btn" data-to="new-agent"><i class="wf-ico"></i><span class="wf-lbl">새 에이전트</span></span>
-    <span class="wf-btn" data-to="settings"><span class="wf-dot ok"></span><span class="wf-lbl">설정</span></span>
-  </nav>
   <main class="wf-main compose-page">
-    <header class="compose-toolbar">
-      <h1 class="wf-h l wf-grow">홈 화면 편집</h1>
-      <div class="wf-row compose-actions">
-        <button type="button" class="wf-btn">기본 배치로</button>
+    <header class="compose-bar">
+      <h1 class="wf-h l">홈 화면 편집</h1>
+      <span class="wf-t">끌어서 순서 바꾸기 · − 로 숨기기</span>
+      <div class="wf-row">
+        <button type="button" class="wf-btn">기본 순서로</button>
         <button type="button" class="wf-btn" data-to="home">취소</button>
         <button type="button" class="wf-btn primary" data-to="home">완료</button>
       </div>
     </header>
-    <label class="compose-device">배치 기기
-      <select class="wf-input">
-        <option>Duo 접힘</option><option>Duo 펼침</option><option>태블릿</option><option selected>데스크톱</option><option>데스크톱 세로</option>
-      </select>
-    </label>
-    <div class="wf-editing compose-canvas">
-      <div class="wf-grid12 home-panels">
-        <div class="wf-panes home-lead">
-          <section class="wf-module inbox" data-slot="panel" data-plugin="decisions" style="--span:4;--rows:4">
-            <header class="wf-mhead"><h2 class="wf-h wf-grow">내 차례</h2><span class="wf-tag">decisions</span><button type="button" class="panel-menu" aria-label="내 차례 패널 메뉴">⋯</button></header>
-            <div class="wf-mbody">
-              <div class="wf-list">
-                <button type="button" class="inbox-row" aria-disabled="true" tabindex="-1" data-slot="inbox" data-plugin="decisions"><strong class="wf-grow">결정 대기</strong><span class="wf-tag hot">3건</span><span aria-hidden="true">›</span></button>
-                <button type="button" class="inbox-row" aria-disabled="true" tabindex="-1" data-slot="inbox" data-plugin="decisions"><strong class="wf-grow">보고 확인</strong><span class="wf-tag msg">2건</span><span aria-hidden="true">›</span></button>
-                <button type="button" class="inbox-row" aria-disabled="true" tabindex="-1" data-slot="inbox" data-plugin="qa-review"><strong class="wf-grow">반출 승인</strong><span class="wf-tag hot">1건</span><span aria-hidden="true">›</span></button>
-                <button type="button" class="inbox-row" aria-disabled="true" tabindex="-1" data-slot="inbox" data-plugin="qa-review"><strong class="wf-grow">막힘</strong><span class="wf-tag bad">1건</span><span aria-hidden="true">›</span></button>
-              </div>
-            </div>
-          </section>
-          <section class="wf-module run-summary" data-slot="panel" data-plugin="orca" style="--span:8;--rows:4">
-            <header class="wf-mhead"><h2 class="wf-h wf-grow">오케스트레이션 요약</h2><span class="wf-tag">orca</span><button type="button" class="panel-menu" aria-label="오케스트레이션 요약 패널 메뉴">⋯</button></header>
-            <div class="wf-mbody">
-              <div class="run-lane">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot bad" aria-hidden="true"></span><strong>Run 목표 01</strong><span class="sr-only"> · 막힘</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 막힘 · 대기 · 대기 · 실행 · 취소"><i class="done" aria-hidden="true"></i><i class="bad" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="done wf-x" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 2명"><span class="wf-chip bad" title="Codex · 워커 1 · 막힘"><b>X</b>1</span><span class="wf-chip ok" title="Claude · 워커 2 · 실행"><b>C</b>2</span></span>
-                <span class="run-counts"><span class="has-msg">질문 2</span><span class="has-gate">◆ 1<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT42M18S">42:18</time>
-                <span class="run-cost" aria-label="비용 0.72 달러">$0.72</span>
-  
-              </div>
-              <div class="run-lane">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot bad" aria-hidden="true"></span><strong>Run 목표 02</strong><span class="sr-only"> · 응답 없음</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 완료 · 막힘 · 실행 · 대기"><i class="done" aria-hidden="true"></i><i class="done" aria-hidden="true"></i><i class="bad" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 2명"><span class="wf-chip bad" title="Claude · 워커 1 · 막힘"><b>C</b>1</span><span class="wf-chip ok" title="Codex · 워커 2 · 실행"><b>X</b>2</span></span>
-                <span class="run-counts"><span class="">질문 0</span><span class="">◆ 0<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT36M5S">36:05</time>
-                <span class="run-cost" aria-label="비용 0.54 달러">$0.54</span>
-  
-              </div>
-              <div class="run-lane">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot hot" aria-hidden="true"></span><strong>Run 목표 03</strong><span class="sr-only"> · 게이트 대기</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 완료 · 대기 · 대기"><i class="done" aria-hidden="true"></i><i class="done" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 2명"><span class="wf-chip done" title="Codex · 워커 1 · 완료"><b>X</b>1</span><span class="wf-chip hot" title="Claude · 워커 2 · 대기"><b>C</b>2</span></span>
-                <span class="run-counts"><span class="">질문 0</span><span class="has-gate">◆ 1<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT31M20S">31:20</time>
-                <span class="run-cost" aria-label="비용 0.41 달러">$0.41</span>
-  
-              </div>
-              <div class="run-lane">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot hot" aria-hidden="true"></span><strong>Run 목표 04</strong><span class="sr-only"> · 질문 대기</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 실행 · 대기 · 대기 · 취소"><i class="done" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i><i class="done wf-x" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 2명"><span class="wf-chip ok" title="Claude · 워커 1 · 실행"><b>C</b>1</span><span class="wf-chip hot" title="Codex · 워커 2 · 대기"><b>X</b>2</span></span>
-                <span class="run-counts"><span class="has-msg">질문 1</span><span class="">◆ 0<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT24M16S">24:16</time>
-                <span class="run-cost" aria-label="비용 0.32 달러">$0.32</span>
-  
-              </div>
-              <div class="run-lane">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot ok" aria-hidden="true"></span><strong>Run 목표 05</strong><span class="sr-only"> · 실행</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 실행 · 실행 · 대기 · 대기"><i class="done" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 2명"><span class="wf-chip ok" title="Codex · 워커 1 · 실행"><b>X</b>1</span><span class="wf-chip ok" title="Claude · 워커 2 · 실행"><b>C</b>2</span></span>
-                <span class="run-counts"><span class="">질문 0</span><span class="">◆ 0<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT18M42S">18:42</time>
-                <span class="run-cost" aria-label="비용 0.23 달러">$0.23</span>
-  
-              </div>
-              <div class="run-lane">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot ok" aria-hidden="true"></span><strong>Run 목표 06</strong><span class="sr-only"> · 실행</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 실행 · 대기"><i class="done" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 1명"><span class="wf-chip ok" title="Claude · 워커 1 · 실행"><b>C</b>1</span></span>
-                <span class="run-counts"><span class="">질문 0</span><span class="">◆ 0<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT12M7S">12:07</time>
-                <span class="run-cost" aria-label="비용 0.16 달러">$0.16</span>
-  
-              </div>
-              <div class="run-lane more-runs">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot ok" aria-hidden="true"></span><strong>Run 목표 07</strong><span class="sr-only"> · 실행</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 완료 · 실행 · 대기"><i class="done" aria-hidden="true"></i><i class="done" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 2명"><span class="wf-chip done" title="Codex · 워커 1 · 완료"><b>X</b>1</span><span class="wf-chip ok" title="Claude · 워커 2 · 실행"><b>C</b>2</span></span>
-                <span class="run-counts"><span class="">질문 0</span><span class="">◆ 0<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT10M56S">10:56</time>
-                <span class="run-cost" aria-label="비용 0.12 달러">$0.12</span>
-  
-              </div>
-              <div class="run-lane more-runs">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot ok" aria-hidden="true"></span><strong>Run 목표 08</strong><span class="sr-only"> · 실행</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 실행 · 실행 · 대기"><i class="done" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="ok" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 2명"><span class="wf-chip ok" title="Claude · 워커 1 · 실행"><b>C</b>1</span><span class="wf-chip ok" title="Codex · 워커 2 · 실행"><b>X</b>2</span></span>
-                <span class="run-counts"><span class="">질문 0</span><span class="">◆ 0<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT8M13S">08:13</time>
-                <span class="run-cost" aria-label="비용 0.10 달러">$0.10</span>
-  
-              </div>
-              <div class="run-lane more-runs">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot hot" aria-hidden="true"></span><strong>Run 목표 09</strong><span class="sr-only"> · 준비</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 대기 · 대기 · 대기"><i class="hot" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 0명"><span class="wf-t">배정 대기</span></span>
-                <span class="run-counts"><span class="">질문 0</span><span class="">◆ 0<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT3M4S">03:04</time>
-                <span class="run-cost" aria-label="비용 0.00 달러">$0.00</span>
-  
-              </div>
-              <div class="run-lane more-runs">
-                <button type="button" class="run-name" aria-disabled="true" tabindex="-1"><span class="wf-dot hot" aria-hidden="true"></span><strong>Run 목표 10</strong><span class="sr-only"> · 대기</span></button>
-                <div class="wf-seg" role="img" aria-label="태스크 완료 · 대기 · 취소"><i class="done" aria-hidden="true"></i><i class="hot" aria-hidden="true"></i><i class="done wf-x" aria-hidden="true"></i></div>
-                <span class="run-workers" aria-label="워커 2명"><span class="wf-chip done" title="Codex · 워커 1 · 완료"><b>X</b>1</span><span class="wf-chip done wf-x" title="Claude · 워커 2 · 취소"><b>C</b>2</span></span>
-                <span class="run-counts"><span class="">질문 0</span><span class="">◆ 0<span class="sr-only"> 게이트 대기</span></span></span>
-                <time datetime="PT1M48S">01:48</time>
-                <span class="run-cost" aria-label="비용 0.06 달러">$0.06</span>
-  
-              </div>
-              <div class="wf-row completed-line"><span class="wf-t wf-grow">완료 3</span><button type="button" class="module-link" aria-disabled="true" tabindex="-1">오케스트레이션 보드 ›</button></div>
-            </div>
-          </section>
+    <div class="tiles" role="list" aria-label="홈 메뉴 순서">
+        <div role="listitem" tabindex="0" class="tile turn" data-slot="inbox" data-plugin="decisions">
+          <span class="tile-sum"><span class="ico" aria-hidden="true">☰︎</span><span class="mini"><span><b class="hot">3</b>결정</span><span><b class="msg">2</b>보고</span><span><b class="hot">1</b>승인</span><span><b class="bad">1</b>막힘</span></span></span>
+          <span class="ed-pin" title="고정 — 숨길 수 없고 늘 처음">고정</span><span class="tile-name"><strong>내 차례</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">7건 기다림</span></span>
         </div>
-        <div class="wf-panes home-metrics">
-          <div class="home-metric-pair">
-            <section class="wf-module home-metric half" data-slot="panel" data-plugin="tests" style="--span:3;--rows:2">
-              <header class="wf-mhead"><h2 class="wf-h wf-grow">테스트</h2><span class="wf-tag">tests</span><button type="button" class="panel-menu" aria-label="테스트 패널 메뉴">⋯</button></header>
-              <div class="wf-mbody">
-                <div class="metric-data"><strong>2</strong><span>실행 중</span><span class="wf-tag bad">실패 1</span></div>
-                <div class="metric-detail">
-                  <span class="wf-t">실행 01 · 12 / 20 케이스</span>
-                  <div class="wf-seg" role="progressbar" aria-label="실행 01 테스트 진행" aria-valuenow="12" aria-valuemin="0" aria-valuemax="20"><i class="ok" style="flex:12"></i><i style="flex:8"></i></div>
-                  <button type="button" class="module-link" aria-disabled="true" tabindex="-1">테스트 보기 ›</button>
-                </div>
-              </div>
-            </section>
-            <section class="wf-module home-metric half" data-slot="panel" data-plugin="qa-review" style="--span:3;--rows:2">
-              <header class="wf-mhead"><h2 class="wf-h wf-grow">QA 파이프라인</h2><span class="wf-tag">qa-review</span><button type="button" class="panel-menu" aria-label="QA 파이프라인 패널 메뉴">⋯</button></header>
-              <div class="wf-mbody">
-                <div class="metric-data"><strong>8</strong><span>티켓</span></div>
-                <div class="wf-seg" role="img" aria-label="QA 파이프라인, 실행 4, 승인 대기 1, 막힘 1, 대기 2"><i class="ok" style="flex:4"></i><i class="hot"></i><i class="bad"></i><i class="done" style="flex:2"></i></div>
-                <div class="wf-t metric-labels"><span><i class="wf-dot ok"></i>실행 4</span><span><i class="wf-dot hot"></i>승인 1</span><span><i class="wf-dot bad"></i>막힘 1</span><span>대기 2</span></div>
-                <button type="button" class="module-link" aria-disabled="true" tabindex="-1">리뷰 열기 ›</button>
-              </div>
-            </section>
-          </div>
-          <div class="home-metric-pair">
-            <section class="wf-module home-metric half" data-slot="panel" data-plugin="cost" style="--span:3;--rows:2">
-              <header class="wf-mhead"><h2 class="wf-h wf-grow">비용</h2><span class="wf-tag">cost</span><button type="button" class="panel-menu" aria-label="비용 패널 메뉴">⋯</button></header>
-              <div class="wf-mbody">
-                <div class="metric-data"><strong>$4.32</strong><span>오늘</span></div>
-                <div class="wf-seg" role="img" aria-label="오늘 비용, Codex 1.70 달러, Claude 2.62 달러"><i class="done" style="flex:170"></i><i style="flex:262"></i></div>
-                <div class="wf-t metric-labels"><span>X $1.70</span><span>C $2.62</span></div>
-              </div>
-            </section>
-            <section class="wf-module home-metric half" data-slot="panel" data-plugin="plan-usage" style="--span:3;--rows:2">
-              <header class="wf-mhead"><h2 class="wf-h wf-grow">플랜 사용량</h2><span class="wf-tag">plan-usage</span><button type="button" class="panel-menu" aria-label="플랜 사용량 패널 메뉴">⋯</button></header>
-              <div class="wf-mbody">
-                <div class="metric-data"><strong>82%</strong><span>최고</span><span class="wf-tag hot">한도 임박</span></div>
-                <div class="plan-line"><span>X</span><div class="wf-seg" role="img" aria-label="Codex 42%"><i class="done" style="flex:42"></i><i style="flex:58"></i></div><span>42%</span></div>
-                <div class="plan-line"><span>C</span><div class="wf-seg" role="img" aria-label="Claude 82%"><i class="hot" style="flex:82"></i><i style="flex:18"></i></div><span>82%</span></div>
-              </div>
-            </section>
-          </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="agents">
+          <span class="tile-sum"><span class="ico" aria-hidden="true">◉︎</span><span class="wf-tag bad corner">1</span><span><span class="big">6</span> <span class="unit">실행 중</span></span><div class="wf-seg" aria-hidden="true"><i class="ok" style="flex:6"></i><i class="hot" style="flex:2"></i><i class="bad" style="flex:1"></i><i class="done" style="flex:3"></i></div></span>
+          <button type="button" class="ed-hide" aria-label="에이전트 숨기기">−</button><span class="tile-name"><strong>에이전트</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">응답 없음 1 · 입력 대기 2</span></span>
         </div>
-        <a class="wf-add" href="#catalog-title">+ 패널 추가</a>
-      </div>
-      <p class="wf-note">손잡이로 위치를 바꾸고 모서리로 크기를 조절한다. 배치는 기기 단계마다 따로 저장한다.</p>
+        <div role="listitem" tabindex="0" class="tile" data-menu="decide" data-slot="nav" data-plugin="decisions">
+          <span class="tile-sum"><span class="ico" aria-hidden="true">?︎</span><span class="wf-tag hot corner">3</span><span><span class="big">3</span> <span class="unit">대기</span></span><span class="wf-t">보고 2</span></span>
+          <button type="button" class="ed-hide" aria-label="결정 숨기기">−</button><span class="tile-name"><strong>결정</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">가장 오래 · 0분 전</span></span>
+        </div>
+        <div class="tile drop" aria-hidden="true"><span class="drop-label">여기에 놓기</span></div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="worktrees" data-slot="nav" data-plugin="qa-review">
+          <span class="tile-sum"><span class="ico" aria-hidden="true">✓︎</span><span class="wf-tag hot corner">1</span><span><span class="big">8</span> <span class="unit">티켓</span></span><div class="wf-seg" aria-hidden="true"><i class="ok" style="flex:4"></i><i class="hot" style="flex:1"></i><i class="bad" style="flex:1"></i><i class="done" style="flex:2"></i></div></span>
+          <button type="button" class="ed-hide" aria-label="리뷰 숨기기">−</button><span class="tile-name"><strong>리뷰</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">승인 1 · 막힘 1</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile lift" aria-grabbed="true" data-menu="tests" data-slot="nav" data-plugin="tests">
+          <span class="tile-sum"><span class="ico" aria-hidden="true">▷︎</span><span class="wf-tag bad corner">1</span><span><span class="big">2</span> <span class="unit">실행 중</span></span><div class="wf-seg" aria-hidden="true"><i class="ok" style="flex:12"></i><i style="flex:8"></i></div></span>
+          <button type="button" class="ed-hide" aria-label="테스트 숨기기">−</button><span class="tile-name"><strong>테스트</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">실패 1 · 12 / 20</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="projects" data-slot="nav" data-plugin="projects">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">▦︎</span><span class="sum-line"><b>2</b> 진행 중</span></span>
+          <button type="button" class="ed-hide" aria-label="프로젝트 숨기기">−</button><span class="tile-name"><strong>프로젝트</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">다음 단계 · 단계 이름</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="designs" data-slot="nav" data-plugin="designs">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">▤︎</span><span class="sum-line"><b>3</b> 최근 참조</span></span>
+          <button type="button" class="ed-hide" aria-label="설계문서 숨기기">−</button><span class="tile-name"><strong>설계문서</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">문서 제목 · 0분 전</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="trees" data-slot="nav" data-plugin="worktrees">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">⑂︎</span><span class="sum-line"><b>5</b> 열림</span></span>
+          <button type="button" class="ed-hide" aria-label="워크트리 숨기기">−</button><span class="tile-name"><strong>워크트리</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">변경 있음 2 · PR 1</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="devices" data-slot="nav" data-plugin="devices">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">▯︎</span><span class="sum-line"><b>1</b> 연결</span></span>
+          <button type="button" class="ed-hide" aria-label="실기기 숨기기">−</button><span class="tile-name"><strong>실기기</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">사용 중 0</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="media" data-slot="nav" data-plugin="media">
+          <span class="tile-sum"><span class="wf-tag msg corner">새</span><span class="ico-big" aria-hidden="true">▶︎</span><span class="sum-line"><b>2</b> 새 영상</span></span>
+          <button type="button" class="ed-hide" aria-label="녹화 영상 숨기기">−</button><span class="tile-name"><strong>녹화 영상</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">최근 · 0분 전</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="compare" data-slot="nav" data-plugin="cost">
+          <span class="tile-sum"><span class="ico" aria-hidden="true">⚖︎</span><span><span class="big">$4.32</span> <span class="unit">오늘</span></span><div class="wf-seg" aria-hidden="true"><i class="done" style="flex:17"></i><i style="flex:26"></i></div></span>
+          <button type="button" class="ed-hide" aria-label="비교 · 비용 숨기기">−</button><span class="tile-name"><strong>비교 · 비용</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">X $1.70 · C $2.62</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="usage" data-slot="nav" data-plugin="plan-usage">
+          <span class="tile-sum"><span class="ico" aria-hidden="true">◔︎</span><span class="wf-tag hot corner">!</span><span><span class="big">82%</span> <span class="unit">최고</span></span><span class="plan"><span>X</span><div class="wf-seg" aria-hidden="true"><i class="done" style="flex:42"></i><i style="flex:58"></i></div></span><span class="plan"><span>C</span><div class="wf-seg" aria-hidden="true"><i class="hot" style="flex:82"></i><i style="flex:18"></i></div></span></span>
+          <button type="button" class="ed-hide" aria-label="플랜 사용량 숨기기">−</button><span class="tile-name"><strong>플랜 사용량</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">한도 임박</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="talk" data-slot="nav" data-plugin="talk">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">⇄︎</span><span class="sum-line">새 메시지 없음</span></span>
+          <button type="button" class="ed-hide" aria-label="상호작용 숨기기">−</button><span class="tile-name"><strong>상호작용</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">질문 0 · 답 0</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="new-agent">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">+︎</span><span class="sum-line">새로 만들기</span></span>
+          <button type="button" class="ed-hide" aria-label="새 에이전트 숨기기">−</button><span class="tile-name"><strong>새 에이전트</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">프롬프트 · 저장소 · 모델</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="compose">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">✎︎</span><span class="sum-line"><b>17</b> 타일</span></span>
+          <button type="button" class="ed-hide" aria-label="화면 편집 숨기기">−</button><span class="tile-name"><strong>화면 편집</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">순서 · 숨기기</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="plugins">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">⧉︎</span><span class="sum-line"><b>9</b> 설치</span></span>
+          <button type="button" class="ed-hide" aria-label="플러그인 관리 숨기기">−</button><span class="tile-name"><strong>플러그인 관리</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">업데이트 0</span></span>
+        </div>
+        <div role="listitem" tabindex="0" class="tile" data-menu="settings">
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">⚙︎</span><span class="sum-line"><span class="wf-dot ok" style="display:inline-block"></span> 연결됨</span></span>
+          <button type="button" class="ed-hide" aria-label="설정 숨기기">−</button><span class="tile-name"><strong>설정</strong><span class="ed-grip" aria-hidden="true">⠿</span><span class="wf-t">메트릭 서버 · 0초 전</span></span>
+        </div>
+        <button type="button" class="tile add" data-to="plugins" data-fixed>
+          <span class="tile-sum"><span class="ico-big" aria-hidden="true">+︎</span></span>
+          <span class="tile-name"><strong>메뉴 추가</strong><span class="wf-t">플러그인 관리</span></span>
+        </button>
     </div>
+    <section class="tray" aria-labelledby="tray-title">
+      <h2 class="wf-h" id="tray-title">숨긴 메뉴 2</h2>
+      <div class="tray-list" role="list">
+      <div class="tray-item" role="listitem"><span class="tile-sum"><span class="ico-big" aria-hidden="true">◇︎</span></span><span class="tray-name">워크플로 캔버스</span><button type="button" class="ed-show" aria-label="워크플로 캔버스 다시 보이기">+</button></div>
+      <div class="tray-item" role="listitem"><span class="tile-sum"><span class="ico-big" aria-hidden="true">☺︎</span></span><span class="tray-name">캐릭터</span><button type="button" class="ed-show" aria-label="캐릭터 다시 보이기">+</button></div>
+      </div>
+    </section>
+    <p class="wf-note">홈 C 를 그대로 편집 모드로 띄운다 — 타일이 흔들리고 점선이 된다. 타일 크기는 하나라 고칠 것은 순서와 보이기뿐: 타일을 끌어 옮기고(그림은 「테스트」를 들어 「리뷰」 앞에 놓는 중), − 로 숨기면 아래 「숨긴 메뉴」로 가고 + 로 격자 끝에 돌아온다. 「내 차례」는 처음에 고정, 「메뉴 추가」는 끝에 고정(누르면 플러그인 관리). 배치(열 수 · 크기)는 홈처럼 화면에 맞춰 자동이라 순서는 모든 기기에 하나로 저장한다. 모서리 배지는 편집 중 감춘다. 손 대신 키보드·VoiceOver 로는 타일에서 「앞으로 · 뒤로」 동작으로 옮긴다.</p>
   </main>
 </div>
-<!-- iPhone Duo (the app): bottom tab bar -->
-<nav class="wf-dock" data-shell>
-  <span class="wf-btn on" data-to="home">홈</span><span class="wf-btn" data-to="agents">에이전트</span><span class="wf-btn" data-to="decide" data-slot="nav" data-plugin="decisions">결정<span class="wf-tag hot">3</span></span><span class="wf-btn" data-to="tests">테스트</span><span class="wf-btn" data-to="more">더 보기</span>
-</nav>
-<!-- half folded: the second half is the sheet: this screen's secondary controls, with the tab bar (its first row) at the bottom -->
-<aside class="wf-half panel-catalog" aria-labelledby="catalog-title">
-  <div class="wf-row" data-shell><span class="wf-btn on" data-to="home">홈</span><span class="wf-btn" data-to="agents">에이전트</span><span class="wf-btn" data-to="decide" data-slot="nav" data-plugin="decisions">결정<span class="wf-tag hot">3</span></span><span class="wf-btn" data-to="tests">테스트</span><span class="wf-btn" data-to="more">더 보기</span></div>
-  <header class="wf-row catalog-header">
-    <h2 class="wf-h wf-grow" id="catalog-title">패널 추가</h2>
-    <button type="button" class="wf-btn" data-to="plugins">플러그인 관리</button>
-  </header>
-  <div class="catalog-list" role="group" aria-label="켜진 플러그인의 패널" tabindex="0">
-    <section class="catalog-group">
-      <h3 class="wf-t">Orca · orca</h3>
-      <label><input type="radio" name="panel" checked>활동 타임라인</label>
-      <label><input type="radio" name="panel">주의</label>
-      <label><input type="radio" name="panel">Run 레인</label>
-    </section>
-    <section class="catalog-group">
-      <h3 class="wf-t">테스트 · tests</h3>
-      <label><input type="radio" name="panel">테스트 실행 목록</label>
-    </section>
-    <section class="catalog-group">
-      <h3 class="wf-t">QA 리뷰 · qa-review</h3>
-      <label><input type="radio" name="panel">QA 파이프라인</label>
-    </section>
-    <section class="catalog-group">
-      <h3 class="wf-t">비용 · cost</h3>
-      <label><input type="radio" name="panel">오늘 비용</label>
-    </section>
-  </div>
-  <fieldset class="size-preview">
-    <legend class="wf-t">크기 미리보기 · 활동 타임라인</legend>
-    <div class="size-preview-grid">
-      <label><strong><input type="radio" name="panel-size">S</strong><span>실행 수</span><span class="wf-line" style="--w:46%"></span></label>
-      <label><strong><input type="radio" name="panel-size" checked>M</strong><span>워커 간트</span><span class="wf-line" style="--w:76%"></span><span class="wf-line" style="--w:51%"></span></label>
-      <label><strong><input type="radio" name="panel-size">L</strong><span>간트 · 메시지</span><span class="wf-line" style="--w:96%"></span><span class="wf-line" style="--w:69%"></span><span class="wf-line" style="--w:45%"></span></label>
-    </div>
-  </fieldset>
-  <button type="button" class="wf-btn primary catalog-add">추가</button>
-</aside>
+<script>
+// Home C's layout: the biggest tiles (between --tile-min and --tile-max, 1:√2) that put every visible tile on the
+// screen with no scroll; if --tile-min is still too big, as many --tile-min-or-wider columns as fit, and a scroll.
+(() => {
+  const grid = document.querySelector('.tiles'), R = 1.41421;
+  const px = (el, k) => parseFloat(getComputedStyle(el).getPropertyValue(k)) || 0;
+  let busy = false;
+  const fit = () => {
+    if (busy) return; busy = true;
+    const n = [...grid.children].filter(t => getComputedStyle(t).display !== 'none').length;
+    const min = px(grid, '--tile-min'), max = px(grid, '--tile-max'), g = px(grid, 'column-gap');
+    const W = grid.clientWidth;
+    // the scrolling box: the page, or the screen itself where it scrolls on its own (half folded, laptop)
+    const scr = document.querySelector('.wf-screen');
+    const box = scr && /auto|scroll/.test(getComputedStyle(scr).overflowY) ? scr : document.documentElement;
+    const top = grid.getBoundingClientRect().top - (box === document.documentElement ? 0 : box.getBoundingClientRect().top) + box.scrollTop;
+    // what comes after the grid stays in view too: from the grid's bottom to the last shown sibling's (margins
+    // included), and the bottom paddings
+    const main = grid.parentElement, gb = grid.getBoundingClientRect().bottom;
+    let after = px(main, 'padding-bottom') + px(document.body, 'padding-bottom');
+    const last = [...main.children].reverse().find(e => e.getClientRects().length);
+    if (last && last !== grid) after += last.getBoundingClientRect().bottom + px(last, 'margin-bottom') - gb;
+    const H = box.clientHeight - top - after;
+    let best = null;
+    for (let c = 1; c <= n; c++) {
+      const w = Math.min(max, (W - (c - 1) * g) / c);
+      if (w < min) break;
+      const rows = Math.ceil(n / c), h = rows * w * R + (rows - 1) * g;
+      if (h <= H && (!best || w > best.w)) best = { c, w };
+    }
+    if (!best) {  // not even --tile-min fits: the most columns that keep tiles at least --tile-min, and a scroll
+      const c = Math.max(1, Math.floor((W + g) / (min + g)));
+      best = { c, w: Math.min(max, (W - (c - 1) * g) / c) };
+    }
+    grid.style.gridTemplateColumns = `repeat(${best.c}, ${Math.floor(best.w * 100) / 100}px)`;
+    grid.dataset.fit = `${best.c}×${Math.ceil(n / best.c)} ${Math.round(best.w)}px`;
+    requestAnimationFrame(() => { busy = false; });
+  };
+  new ResizeObserver(fit).observe(document.documentElement);
+  new ResizeObserver(fit).observe(grid.parentElement);
+  // the board hides tiles and areas by putting a <style> in the head
+  new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, characterData: true });
+  addEventListener('resize', fit); fit();
+})();
+</script>
 </body>
 </html>
