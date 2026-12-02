@@ -985,10 +985,17 @@ fn project_notes(
     }
     out
 }
-fn repo(path: &str, name: &str, prefs: &Value, qa_branches: &Value) -> Value {
+/// `parked`: the ticket branch of a submodule whose HEAD is detached elsewhere for now (a worker measuring the base
+/// screen checks out the QA branch and comes back). The row then reads that branch, not HEAD, so its diff and review
+/// shas stay put while the checkout is away.
+fn repo(path: &str, name: &str, prefs: &Value, qa_branches: &Value, parked: Option<&str>) -> Value {
     let p = Path::new(path);
-    let branch = git(p, &["branch", "--show-current"]).unwrap_or_default();
-    let head = git(p, &["rev-parse", "HEAD"]).ok();
+    let branch = parked.map_or_else(
+        || git(p, &["branch", "--show-current"]).unwrap_or_default(),
+        str::to_owned,
+    );
+    let rev = parked.unwrap_or("HEAD");
+    let head = git(p, &["rev-parse", rev]).ok();
     let pr = cached(format!("pr:{path}:{branch}"), 600., || {
         let d = command(
             "gh",
@@ -1025,7 +1032,7 @@ fn repo(path: &str, name: &str, prefs: &Value, qa_branches: &Value) -> Value {
         .find(|b| git(p, &["rev-parse", "--verify", "--quiet", b]).is_ok());
     let mut stats = obj();
     if let Some(base_ref) = &base_ref {
-        let diff = format!("{base_ref}...HEAD");
+        let diff = format!("{base_ref}...{rev}");
         let counts = git(p, &["rev-list", "--left-right", "--count", &diff]).unwrap_or_default();
         let nums = counts
             .split_whitespace()
@@ -1040,9 +1047,30 @@ fn repo(path: &str, name: &str, prefs: &Value, qa_branches: &Value) -> Value {
         };
         stats = json!({"behind":nums.first(),"ahead":nums.get(1),"files":n(r"(\d+) files? changed"),"ins":n(r"(\d+) insertions?"),"dels":n(r"(\d+) deletions?")});
     }
-    let mut r = json!({"repo":name,"path":path,"branch":branch,"name":null,"comment":null,"head":head,"base":base,"base_ref":base_ref,"base_src":if !pr.is_null(){"PR"}else if qa_branch.is_some(){"QA"}else if prefs["review_bases"][name].is_string(){"설정"}else{"기본"},"pr":pr,"dirty":git(p,&["status","--porcelain"]).ok().map(|s|s.lines().count())});
+    let mut r = json!({"repo":name,"path":path,"branch":branch,"name":null,"comment":null,"head":head,"base":base,"base_ref":base_ref,"base_src":if !pr.is_null(){"PR"}else if qa_branch.is_some(){"QA"}else if prefs["review_bases"][name].is_string(){"설정"}else{"기본"},"pr":pr,"dirty":git(p,&["status","--porcelain"]).ok().map(|s|s.lines().count()),"detached":parked.map(|_|git(p,&["rev-parse","--short","HEAD"]).ok())});
     merge(&mut r, &stats);
     r
+}
+/// The most recently committed local branch of `p` whose name carries the ticket key as a whole token
+/// (PSQ-1309-…, dante/psq-1309-…, but not PSQ-13090).
+fn ticket_branch(p: &Path, key: &str) -> Option<String> {
+    let re = rx(&format!(
+        r"(?i)(?:^|[^A-Za-z0-9]){}(?:$|[^0-9])",
+        regex::escape(key)
+    ));
+    git(
+        p,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname:short)",
+            "refs/heads",
+        ],
+    )
+    .ok()?
+    .lines()
+    .find(|b| re.is_match(b))
+    .map(str::to_owned)
 }
 /// The PRs of removed worktrees, looked up a few at a time: after a restart the cache is empty and one-by-one lookups
 /// held back the first QA sets for minutes.
@@ -1182,17 +1210,19 @@ fn collect_sets(app: &App) -> Result<()> {
                 for ln in subs.lines() {
                     if let Some(sub) = ln.split_whitespace().last() {
                         let p = Path::new(wt).join(sub);
-                        if p.join(".git").exists()
-                            && git(&p, &["branch", "--show-current"]).is_ok_and(|s| !s.is_empty())
-                        {
-                            paths.push((
-                                p.display().to_string(),
-                                Path::new(sub)
-                                    .file_name()
-                                    .unwrap_or_default()
-                                    .to_string_lossy()
-                                    .into_owned(),
-                            ));
+                        if !p.join(".git").exists() {
+                            continue;
+                        }
+                        let name = Path::new(sub)
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned();
+                        if git(&p, &["branch", "--show-current"]).is_ok_and(|s| !s.is_empty()) {
+                            paths.push((p.display().to_string(), name, None));
+                        } else if let Some(b) = ticket_branch(&p, key) {
+                            // Detached for now (a base-screen measurement): keep the row on the ticket's branch.
+                            paths.push((p.display().to_string(), name, Some(b)));
                         }
                     }
                 }
@@ -1204,6 +1234,7 @@ fn collect_sets(app: &App) -> Result<()> {
                             .unwrap_or_default()
                             .to_string_lossy()
                             .into_owned(),
+                        None,
                     ));
                 }
             } else {
@@ -1235,12 +1266,12 @@ fn collect_sets(app: &App) -> Result<()> {
                         .unwrap_or_default()
                         .to_string_lossy()
                         .into_owned();
-                    paths.push((p.into(), name));
+                    paths.push((p.into(), name, None));
                 }
             }
             let mut repos = paths
                 .iter()
-                .map(|(p, n)| repo(p, n, &prefs, &qa_branches))
+                .map(|(p, n, b)| repo(p, n, &prefs, &qa_branches, b.as_deref()))
                 .collect::<Vec<_>>();
             repos.sort_by_key(|r| {
                 (
@@ -1400,4 +1431,55 @@ fn collect_sets(app: &App) -> Result<()> {
     save_json(app.config.data.join("review-gone.json"), &gone)?;
     app.state.write().unwrap().reviews = json!({"sets":sets,"updated":iso(),"jira":prefs["jira_site"],"configured":true,"error":null,"warning":warning});
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ticket_branch;
+    use std::process::Command;
+
+    #[test]
+    fn ticket_branch_finds_the_ticket_branch_of_a_detached_checkout() {
+        let dir = std::env::temp_dir().join(format!("adash-tb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let g = |a: &[&str]| {
+            assert!(
+                Command::new("git")
+                    .arg("-C")
+                    .arg(&dir)
+                    .args(a)
+                    .output()
+                    .unwrap()
+                    .status
+                    .success(),
+                "{a:?}"
+            );
+        };
+        g(&["init", "-q", "-b", "main"]);
+        g(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "a",
+        ]);
+        g(&["branch", "PSQ-13090-other"]);
+        assert_eq!(ticket_branch(&dir, "PSQ-1309"), None);
+        g(&["branch", "PSQ-1309-step1-pagination-labels"]);
+        g(&["checkout", "-q", "--detach", "main"]);
+        assert_eq!(
+            ticket_branch(&dir, "PSQ-1309").as_deref(),
+            Some("PSQ-1309-step1-pagination-labels")
+        );
+        assert_eq!(
+            ticket_branch(&dir, "psq-1309").as_deref(),
+            Some("PSQ-1309-step1-pagination-labels")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
