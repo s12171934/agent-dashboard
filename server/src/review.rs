@@ -1361,7 +1361,7 @@ fn collect_sets(app: &App) -> Result<()> {
                     fetched.get(url).cloned().unwrap_or(Value::Null)
                 };
                 let parts = url.split('/').collect::<Vec<_>>();
-                gone_rows.push(json!({"repo":meta["repo"].as_str().unwrap_or_else(||parts.get(parts.len().saturating_sub(3)).unwrap_or(&"?")),"branch":meta["branch"].as_str().or(pr["headRefName"].as_str()).unwrap_or(""),"pr":{"number":pr["number"].as_u64().or_else(||parts.last().and_then(|s|s.parse().ok())),"url":url,"state":pr["state"]},"base":pr["baseRefName"],"merged_at":pr["mergedAt"],"files":pr["changedFiles"],"ins":pr["additions"],"dels":pr["deletions"]}));
+                gone_rows.push(json!({"repo":meta["repo"].as_str().unwrap_or_else(||parts.get(parts.len().saturating_sub(3)).unwrap_or(&"?")),"branch":meta["branch"].as_str().or(pr["headRefName"].as_str()).unwrap_or(""),"pr":{"number":pr["number"].as_u64().or_else(||parts.last().and_then(|s|s.parse().ok())),"url":url,"state":pr["state"]},"base":pr["baseRefName"],"merged_at":pr["mergedAt"],"files":pr["changedFiles"],"ins":pr["additions"],"dels":pr["deletions"],"left":qa["stage"]!="cleaned"&&qa["worktree"].as_str().is_some_and(|p|Path::new(p).is_dir())}));
             }
             let mut t = child.clone();
             merge(

@@ -2824,7 +2824,7 @@ function wtGone(r) {
     <span class="rv-rn" title="워크트리가 삭제되어 PR 기준으로 보여줍니다">${esc(r.repo)}</span>
     <span class="st">${esc(cut(r.branch || '', 44))}</span>
     <span class="st" title="${r.merged_at ? '머지 ' + esc(clockAt(r.merged_at)) : ''}">PR ${pr}${r.base ? ' → ' + esc(r.base) : ''} · ${esc(PR_ST[r.pr.state] || r.pr.state || '?')}</span>
-    ${size}<span class="rv-flag">워크트리 삭제됨</span>
+    ${size}${r.left ? '<span class="rv-flag warn" title="워크트리 폴더가 아직 있습니다 — 서브모듈을 비운 뒤 정리(에이전트·워크트리 삭제)가 실패했거나 진행 중입니다. 드라이버 로그의 CLEANUP 줄을 봅니다">정리 실패 · 워크트리 남음</span>' : '<span class="rv-flag">워크트리 삭제됨</span>'}
   </div>`;
 }
 // A ticket's action buttons, by its stage — the 워크트리 tab's rows and the home 「QA 파이프라인」 both use them; clicks go
@@ -2835,6 +2835,8 @@ function wtActs(t, set) {
   const ship = set.driver && t.qa?.stage === 'committed';
   const early = set.driver && t.qa && t.qa.stage_no < set.stages.indexOf('committed') + 1 && t.review !== 'done';
   const markLbl = ship ? '리뷰 완료 · 반출 승인' : t.review === 'done' ? '리뷰 취소' : t.review === 'changed' || t.review === 'reopened' ? '다시 리뷰 완료' : '리뷰 완료';
+  // A driver ticket past the approval (approved · delivered · cleaned): the review was the approval — nothing left to mark.
+  const past = set.driver && ['approved', 'delivered', 'cleaned'].includes(t.qa?.stage);
   return t.repos.length ? `<span class="rv-acts">
         ${set.driver && t.qa?.stage === 'delivered' && !t.qa.merge_at ? `<button class="act big accent" data-qa-tk="merge" data-key="${esc(t.key)}" data-epic="${esc(set.epic)}" data-srv="${esc(set.server)}" title="코디네이터에게 올린 PR 을 의존 저장소부터 머지하라고 지시합니다 (merge 파일을 남김)${set.backend === 'brzo' ? '. Brzo 코디네이터에게는 앱 웹 접속으로 바로 입력합니다' : ''}">PR 머지</button>` : ''}
         ${set.driver && t.qa?.stage === 'delivered' && t.qa.merge_at ? `<button class="act big" disabled title="${esc(clockAt(t.qa.merge_at))} 에 지시. PR 이 모두 머지되면 드라이버 회차가 정리합니다">머지 지시됨</button>` : ''}
@@ -2842,7 +2844,7 @@ function wtActs(t, set) {
         ${qaMore(t, set)}
         ${!set.driver && jiraStage(t) === 'prog' ? `<button class="act big" data-wt-ship="${esc(t.key)}" data-srv="${esc(set.server)}"${shipOpen(t) ? ' disabled title="반출 워커가 이미 돌고 있습니다"' : ' title="Orca 워커가 저장소마다 PR → 머지 → Jira 개발 완료 → 스텝 노트 기록 → 워크트리 정리까지 합니다"'}>PR 후 머지</button>` : ''}
         ${set.local ? `<button class="act big" data-wt-web="${esc(t.key)}" data-srv="${esc(set.server)}" aria-expanded="${wtWeb.has(t.key)}" title="이 티켓 아래에 웹 VS Code(읽기 전용)를 펼칩니다. 데스크톱 창은 펼친 곳에서 엽니다">${wtWeb.has(t.key) ? 'VS Code 접기' : 'VS Code 로 보기'}</button>` : ''}
-        <button class="act big accent" data-wt-mark="${esc(t.key)}" data-srv="${esc(set.server)}" data-done="${t.review === 'done' && !ship ? 0 : 1}"${ship ? ' data-ship="1"' : ''}${!t.step && !(ship && set.backend === 'brzo') ? ' disabled title="볼트에 스텝 노트가 없어 기록할 곳이 없습니다"' : early ? ' disabled title="코디네이터가 검토를 끝내고 커밋(ready/)하기 전이라 아직 리뷰할 수 없습니다"' : ship ? ` title="리뷰를 기록하고 코디네이터에게 push·PR 을 승인한다고 알립니다 (approved 파일을 남김)${set.backend === 'brzo' ? '. Brzo 코디네이터에게는 앱 웹 접속으로 바로 입력합니다' : ''}"` : ''}>${markLbl}</button></span>` : t.qa ? `<span class="rv-acts">${qaMore(t, set)}</span>` : '';
+${past ? '' : `        <button class="act big accent" data-wt-mark="${esc(t.key)}" data-srv="${esc(set.server)}" data-done="${t.review === 'done' && !ship ? 0 : 1}"${ship ? ' data-ship="1"' : ''}${!t.step && !(ship && set.backend === 'brzo') ? ' disabled title="볼트에 스텝 노트가 없어 기록할 곳이 없습니다"' : early ? ' disabled title="코디네이터가 검토를 끝내고 커밋(ready/)하기 전이라 아직 리뷰할 수 없습니다"' : ship ? ` title="리뷰를 기록하고 코디네이터에게 push·PR 을 승인한다고 알립니다 (approved 파일을 남김)${set.backend === 'brzo' ? '. Brzo 코디네이터에게는 앱 웹 접속으로 바로 입력합니다' : ''}"` : ''}>${markLbl}</button>`}</span>` : t.qa ? `<span class="rv-acts">${qaMore(t, set)}</span>` : '';
 }
 function wtTicket(t, set, ro) {
   const [cls, lbl] = WT_REVIEW[t.review];
