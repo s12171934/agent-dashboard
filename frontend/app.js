@@ -2811,6 +2811,7 @@ function wtRepo(t, r) {
     <span class="st" title="베이스: ${esc(BASE_SRC[r.base_src] || r.base_src)}${r.base_ref ? '' : ' · 로컬에 브랜치 없음'}">vs ${esc(r.base_ref || r.base)}${pr}</span>
     ${diff}${r.behind ? `<span class="st" title="베이스에 있고 이 브랜치에 없는 커밋">뒤처짐 ${r.behind}</span>` : ''}
     ${r.dirty ? `<span class="rv-flag warn" title="커밋하지 않은 변경 (git status)">미커밋 ${r.dirty}</span>` : ''}
+    ${r.detached ? `<span class="rv-flag warn" title="체크아웃이 지금 이 브랜치를 떠나 ${esc(r.detached)} 에 있습니다 (베이스 실측 등). 비교는 브랜치 끝 기준">브랜치 밖 ${esc(r.detached)}</span>` : ''}
     ${moved ? `<span class="rv-flag bad" title="리뷰 때 ${esc(rs)} → 지금 ${esc(r.head.slice(0, 9))}">리뷰 후 변경</span>` : ''}
   </div>`;
 }
