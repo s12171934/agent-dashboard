@@ -1188,7 +1188,7 @@ fn collect_sets(app: &App) -> Result<()> {
         );
         let watch = expand(text(&qs["watch"]));
         let driver = watch.join("tickets").is_dir();
-        let brzo = driver && is_brzo(&watch);
+        let brzo = driver && (qs["backend"] == "brzo" || is_brzo(&watch));
         let qa_branches = read_json(watch.join("epic.json"))["qa"].clone();
         let mut tickets = vec![];
         for child in array(&data["tickets"]) {
@@ -1405,9 +1405,18 @@ fn collect_sets(app: &App) -> Result<()> {
         set["preview"] = if set["retired"] == true {
             Value::Null
         } else {
+            // 다른 진행 중 에픽: 이 에픽이 기록한 슬롯을 그 에픽이 다시 쓰고 있으면 그쪽 미리보기다
+            let others = array(&prefs["qa_sets"])
+                .iter()
+                .filter(|o| text(&o["epic"]) != epic)
+                .map(|o| (text(&o["epic"]).to_owned(), expand(text(&o["watch"]))))
+                .filter(|(_, w)| !w.join("retired").exists())
+                .map(|(k, w)| (k, read_json(w.join("epic.json"))))
+                .collect::<Vec<_>>();
             preview::for_set(
                 text(&config["QA_PREVIEW_URL"]),
                 &read_json(watch.join("epic.json")),
+                &others,
             )
         };
         if set["retired"] == true {

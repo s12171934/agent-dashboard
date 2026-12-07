@@ -2603,6 +2603,9 @@ function qaAutoHtml(s) {
 function qaPreviewHtml(s) {
   const p = s.preview;
   if (!p) return '';
+  // The slot this epic recorded now serves another registered epic's PRs: that epic's preview, not this one's.
+  if (p.taken_by) return `<div class="qa-sheet qa-preview"><div class="qsh-h"><b>미리보기${p.slot != null ? ` #${esc(p.slot)}` : ''}</b>
+      <span class="rv-flag warn" title="이 에픽이 기록한 슬롯을 ${esc(p.taken_by)} 의 에픽 PR 이 다시 쓰고 있습니다">${esc(p.taken_by)} 이 사용 중</span></div></div>`;
   const tone = { on: 'done', busy: 'warn', off: 'muted' }[p.state] || 'bad';
   const state = p.state ? `<span class="qpv-st" style="color:var(--${tone})">● ${esc(p.label || p.state)}${p.detail ? ` <span class="st">${esc(p.detail)}</span>` : ''}</span>` : '';
   const refs = (p.refs || []).map(r => `${r.app || r.repo}: ${r.title || ''}`).join('\n');

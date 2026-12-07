@@ -230,84 +230,114 @@ fn log_tail(base: &str, slot: u64) -> Value {
     .unwrap_or(Value::Null)
 }
 
-/// 묶음의 미리보기: `config.env` `QA_PREVIEW_URL` 의 제어 서버에서 PR 참조가 모두 에픽 PR(`epic.json` `qa.*.pr_url`)인
-/// 슬롯을 찾고, 없으면 `epic.json` `preview.slot` 의 슬롯을 쓴다(그 슬롯의 PR 이 에픽 PR 과 다르면 `stale`).
-/// 제어 서버를 못 읽으면 `epic.json` 의 슬롯·주소에 `error` 를 붙여 돌려준다. 둘 다 없으면 null.
-pub fn for_set(base: &str, epic_json: &Value) -> Value {
-    let base = base.trim().trim_end_matches('/');
-    let rec = &epic_json["preview"];
-    if base.is_empty() && !rec.is_object() {
-        return Value::Null;
-    }
-    let want = epic_json["qa"]
+/// An epic's PR addresses (`epic.json` `qa.*.pr_url`), trimmed and lowercased to compare with a card's refs.
+fn epic_prs(epic_json: &Value) -> Vec<String> {
+    epic_json["qa"]
         .as_object()
         .map(|q| {
             q.values()
                 .filter_map(|e| e["pr_url"].as_str())
                 .map(|u| u.trim_end_matches('/').to_lowercase())
-                .collect::<Vec<_>>()
+                .collect()
         })
-        .unwrap_or_default();
-    let fallback = |error: Value| {
-        json!({"slot": rec["slot"], "base": base, "state": null, "label": null, "detail": null,
-               "urls": array(&rec["urls"]).iter().map(|u| json!({"label": host(text(u)).split('-').next().unwrap_or(""), "url": u})).collect::<Vec<_>>(),
-               "refs": [], "log": null, "stale": false, "error": error, "at": iso()})
-    };
-    if base.is_empty() {
-        return fallback(json!("config.env 에 QA_PREVIEW_URL 없음"));
+        .unwrap_or_default()
+}
+
+/// 묶음의 미리보기: `config.env` `QA_PREVIEW_URL` 의 제어 서버에서 PR 참조가 모두 에픽 PR(`epic.json` `qa.*.pr_url`)인
+/// 슬롯을 찾고, 없으면 `epic.json` `preview.slot` 의 슬롯을 쓴다(그 슬롯의 PR 이 에픽 PR 과 다르면 `stale`).
+/// 그 슬롯을 다른 등록 에픽(`others`: 에픽 키와 그 `epic.json`)의 PR 이 차지했으면 그 에픽의 미리보기이므로 상태·주소·로그를
+/// 붙이지 않고 `taken_by` 에 그 에픽을 적는다.
+/// 제어 서버를 못 읽으면 `epic.json` 의 슬롯·주소에 `error` 를 붙여 돌려준다. 둘 다 없으면 null.
+pub fn for_set(base: &str, epic_json: &Value, others: &[(String, Value)]) -> Value {
+    let base = base.trim().trim_end_matches('/');
+    let rec = &epic_json["preview"];
+    if base.is_empty() && !rec.is_object() {
+        return Value::Null;
     }
-    let cards = match cached(format!("rows:{base}"), ROWS_TTL, || {
+    if base.is_empty() {
+        return fallback(base, rec, json!("config.env 에 QA_PREVIEW_URL 없음"));
+    }
+    match cached(format!("rows:{base}"), ROWS_TTL, || {
         Ok(json!(parse_rows(&get(base, "/previews/rows")?)))
     }) {
-        Ok(c) => c,
-        Err(e) => {
-            return if rec.is_object() {
-                fallback(json!(e))
-            } else {
-                Value::Null
-            };
-        }
-    };
-    let refs_of = |c: &Value| {
+        Ok(cards) => from_cards(base, &cards, epic_json, others, |slot| log_tail(base, slot)),
+        Err(e) if rec.is_object() => fallback(base, rec, json!(e)),
+        Err(_) => Value::Null,
+    }
+}
+
+/// `epic.json` 의 슬롯·주소만으로 만든 미리보기 (제어 서버의 카드를 쓸 수 없을 때).
+fn fallback(base: &str, rec: &Value, error: Value) -> Value {
+    json!({"slot": rec["slot"], "base": base, "state": null, "label": null, "detail": null,
+           "urls": array(&rec["urls"]).iter().map(|u| json!({"label": host(text(u)).split('-').next().unwrap_or(""), "url": u})).collect::<Vec<_>>(),
+           "refs": [], "log": null, "stale": false, "taken_by": null, "error": error, "at": iso()})
+}
+
+/// 제어 서버의 카드 목록에서 이 에픽의 미리보기를 고른다 (`for_set`). `log`: 배포 중·실패한 슬롯의 빌드 로그 끝.
+fn from_cards(
+    base: &str,
+    cards: &Value,
+    epic_json: &Value,
+    others: &[(String, Value)],
+    log: impl FnOnce(u64) -> Value,
+) -> Value {
+    let rec = &epic_json["preview"];
+    let want = epic_prs(epic_json);
+    // 카드의 PR 참조 (브랜치 참조는 빼고)
+    let prs_of = |c: &Value| {
         array(&c["refs"])
             .iter()
             .filter_map(|r| r["url"].as_str())
             .map(|u| u.trim_end_matches('/').to_lowercase())
+            .filter(|h| h.contains("/pull/"))
             .collect::<Vec<_>>()
     };
     // 에픽 PR 에는 미리보기에 들어가지 않는 서브모듈(테스트 자동화 등)도 있으므로, 카드의 PR 참조가 모두
     // 에픽 PR 이면 그 에픽의 미리보기로 본다.
-    let matches = |c: &Value| {
-        let prs = refs_of(c)
-            .into_iter()
-            .filter(|h| h.contains("/pull/"))
-            .collect::<Vec<_>>();
-        !prs.is_empty() && prs.iter().all(|h| want.contains(h))
+    let all_in = |c: &Value, prs: &[String]| {
+        let mine = prs_of(c);
+        !mine.is_empty() && mine.iter().all(|h| prs.contains(h))
     };
-    let by_pr = array(&cards).iter().find(|c| matches(c));
+    let by_pr = array(cards).iter().find(|c| all_in(c, &want));
     let card = by_pr.or_else(|| {
-        array(&cards)
+        array(cards)
             .iter()
             .find(|c| rec["slot"].as_u64().is_some() && c["slot"] == rec["slot"])
     });
     let Some(card) = card else {
         return if rec.is_object() {
-            fallback(json!(format!(
-                "제어 서버에 #{} 슬롯이 없음 (삭제됨?)",
-                rec["slot"]
-            )))
+            fallback(
+                base,
+                rec,
+                json!(format!(
+                    "제어 서버에 #{} 슬롯이 없음 (삭제됨?)",
+                    rec["slot"]
+                )),
+            )
         } else {
             Value::Null
         };
     };
+    if by_pr.is_none() {
+        let owner = others
+            .iter()
+            .find(|(_, e)| all_in(card, &epic_prs(e)))
+            .map(|(k, _)| k.clone());
+        if let Some(owner) = owner {
+            return json!({"slot": card["slot"], "base": base, "state": null, "label": null, "detail": null,
+                          "urls": [], "refs": card["refs"], "log": null, "stale": false, "taken_by": owner,
+                          "error": null, "at": iso()});
+        }
+    }
     let mut p = card.clone();
     let quiet = matches!(text(&p["state"]), "on" | "off");
     p["log"] = match p["slot"].as_u64() {
-        Some(slot) if !quiet => log_tail(base, slot),
+        Some(slot) if !quiet => log(slot),
         _ => Value::Null,
     };
     p["base"] = json!(base);
     p["stale"] = json!(by_pr.is_none() && !want.is_empty());
+    p["taken_by"] = Value::Null;
     p["error"] = Value::Null;
     p["at"] = json!(iso());
     p
@@ -358,5 +388,63 @@ mod tests {
             c[1]["refs"][0]["url"],
             "https://github.com/o/plang_rails/pull/2577"
         );
+    }
+
+    fn epic(slot: u64, prs: &[&str]) -> Value {
+        json!({"preview": {"slot": slot, "urls": []},
+               "qa": prs.iter().enumerate().map(|(i, u)| (i.to_string(), json!({"pr_url": u}))).collect::<serde_json::Map<_, _>>()})
+    }
+
+    #[test]
+    fn finds_the_slot_by_epic_pr() {
+        let c = parse_rows(ROWS);
+        let p = from_cards(
+            "b",
+            &json!(c),
+            &epic(1, &["https://github.com/o/plang_rails/pull/2577"]),
+            &[],
+            |_| json!(["로그"]),
+        );
+        assert_eq!(p["slot"], 2);
+        assert_eq!(p["stale"], false);
+        assert_eq!(p["taken_by"], Value::Null);
+        assert_eq!(p["log"], json!(["로그"]));
+    }
+
+    #[test]
+    fn a_slot_another_epic_took_is_not_shown_as_ours() {
+        let c = parse_rows(ROWS);
+        let others = [(
+            "PSQ-1361".to_string(),
+            epic(2, &["https://github.com/o/plang_rails/pull/2577"]),
+        )];
+        let p = from_cards(
+            "b",
+            &json!(c),
+            &epic(2, &["https://github.com/o/plang_rails/pull/1"]),
+            &others,
+            |_| json!(["로그"]),
+        );
+        assert_eq!(p["slot"], 2);
+        assert_eq!(p["taken_by"], "PSQ-1361");
+        assert_eq!(p["state"], Value::Null);
+        assert_eq!(p["urls"], json!([]));
+        assert_eq!(p["log"], Value::Null);
+    }
+
+    #[test]
+    fn a_slot_with_unknown_prs_stays_ours_but_stale() {
+        let c = parse_rows(ROWS);
+        let p = from_cards(
+            "b",
+            &json!(c),
+            &epic(2, &["https://github.com/o/plang_rails/pull/1"]),
+            &[],
+            |_| Value::Null,
+        );
+        assert_eq!(p["slot"], 2);
+        assert_eq!(p["stale"], true);
+        assert_eq!(p["taken_by"], Value::Null);
+        assert_eq!(p["state"], "busy");
     }
 }
