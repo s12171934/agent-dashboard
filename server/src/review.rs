@@ -691,31 +691,43 @@ pub fn jira_stage(t: &Value) -> &'static str {
         "prog"
     }
 }
+/// The Jira API token: `ATLASSIAN_API_TOKEN` in the server's environment, else as the person's interactive zsh sets
+/// it. The shell is asked once and its answer kept for the life of the server: every Jira call used to start its own
+/// `zsh -ic`, and on a loaded machine those ran past their limit and the QA screen lost its tickets. One lookup at a
+/// time (the lock is held while the shell runs); a failed one is tried again on the next call.
+fn jira_token() -> std::result::Result<String, String> {
+    static TOKEN: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    if let Some(t) = std::env::var("ATLASSIAN_API_TOKEN")
+        .ok()
+        .filter(|s| !s.is_empty())
+    {
+        return Ok(t);
+    }
+    let mut kept = TOKEN.get_or_init(Default::default).lock().unwrap();
+    if let Some(t) = kept.as_ref() {
+        return Ok(t.clone());
+    }
+    let out = command(
+        "/bin/zsh",
+        &["-ic", "print -r -- $ATLASSIAN_API_TOKEN"],
+        None,
+        90,
+    )
+    .map_err(|e| format!("Jira 토큰을 셸(zsh -ic)에서 읽지 못함: {}", short(&e, 120)))?;
+    let t = out.lines().last().unwrap_or("").trim().to_owned();
+    if t.is_empty() {
+        return Err("Jira 설정 없음 (ATLASSIAN_API_TOKEN 이 셸에 없음)".into());
+    }
+    *kept = Some(t.clone());
+    Ok(t)
+}
 fn jira_get(prefs: &Value, path: &str, query: &[(&str, String)]) -> Result<Value> {
     let site = text(&prefs["jira_site"]).trim_end_matches('/');
     let email = text(&prefs["jira_email"]);
-    let token = std::env::var("ATLASSIAN_API_TOKEN")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| {
-            command(
-                "/bin/zsh",
-                &["-ic", "print -r -- $ATLASSIAN_API_TOKEN"],
-                None,
-                15,
-            )
-            .unwrap_or_default()
-            .lines()
-            .last()
-            .unwrap_or("")
-            .trim()
-            .to_owned()
-        });
-    if site.is_empty() || email.is_empty() || token.is_empty() {
-        return Err(
-            "Jira 설정 없음 (prefs.json jira_site · jira_email, ATLASSIAN_API_TOKEN)".into(),
-        );
+    if site.is_empty() || email.is_empty() {
+        return Err("Jira 설정 없음 (prefs.json jira_site · jira_email)".into());
     }
+    let token = jira_token()?;
     reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
         .build()
