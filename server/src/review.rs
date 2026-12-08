@@ -985,6 +985,28 @@ fn project_notes(
     }
     out
 }
+/// Whether a checkout's branch can be looked up as its own PR's head. Not with no branch (detached: `gh pr list
+/// --head ""` lists the repository's newest PR, whatever it is), nor on a trunk the checkout only sits on — the
+/// submodule's dev base or start in the epic (`epic.json` `qa.<name>`), its review base, or a common trunk: a release
+/// PR from that trunk (develop → staging) would show as the worktree's PR.
+fn looks_up_pr(branch: &str, name: &str, prefs: &Value, qa_branches: &Value) -> bool {
+    const TRUNKS: [&str; 8] = [
+        "main",
+        "master",
+        "develop",
+        "dev",
+        "staging",
+        "web-dev",
+        "web-stg",
+        "production",
+    ];
+    let q = &qa_branches[name];
+    !branch.is_empty()
+        && !TRUNKS.contains(&branch)
+        && q["dev_base"].as_str() != Some(branch)
+        && q["start"].as_str() != Some(branch)
+        && prefs["review_bases"][name].as_str() != Some(branch)
+}
 /// `parked`: the ticket branch of a submodule whose HEAD is detached elsewhere for now (a worker measuring the base
 /// screen checks out the QA branch and comes back). The row then reads that branch, not HEAD, so its diff and review
 /// shas stay put while the checkout is away.
@@ -996,28 +1018,32 @@ fn repo(path: &str, name: &str, prefs: &Value, qa_branches: &Value, parked: Opti
     );
     let rev = parked.unwrap_or("HEAD");
     let head = git(p, &["rev-parse", rev]).ok();
-    let pr = cached(format!("pr:{path}:{branch}"), 600., || {
-        let d = command(
-            "gh",
-            &[
-                "pr",
-                "list",
-                "--head",
-                &branch,
-                "--state",
-                "all",
-                "--limit",
-                "1",
-                "--json",
-                "number,url,state,baseRefName",
-            ],
-            Some(p),
-            20,
-        )?;
-        let d = serde_json::from_str::<Value>(&d).map_err(|e| e.to_string())?;
-        Ok(d[0].clone())
-    })
-    .unwrap_or(Value::Null);
+    let pr = if !looks_up_pr(&branch, name, prefs, qa_branches) {
+        Value::Null
+    } else {
+        cached(format!("pr:{path}:{branch}"), 600., || {
+            let d = command(
+                "gh",
+                &[
+                    "pr",
+                    "list",
+                    "--head",
+                    &branch,
+                    "--state",
+                    "all",
+                    "--limit",
+                    "1",
+                    "--json",
+                    "number,url,state,baseRefName",
+                ],
+                Some(p),
+                20,
+            )?;
+            let d = serde_json::from_str::<Value>(&d).map_err(|e| e.to_string())?;
+            Ok(d[0].clone())
+        })
+        .unwrap_or(Value::Null)
+    };
     // PR 이 없으면 에픽 QA 브랜치(watch/epic.json qa.<서브모듈>.branch) — 티켓 수정 PR 의 타깃이 그것이다.
     let qa_branch = qa_branches[name]["branch"]
         .as_str()
@@ -1444,6 +1470,19 @@ fn collect_sets(app: &App) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn no_pr_lookup_on_a_trunk_or_detached_checkout() {
+        let prefs = serde_json::json!({"review_bases": {"app": "release"}});
+        let qa = serde_json::json!({"app": {"dev_base": "web-dev", "start": "feat-top", "branch": "PSQ-1-qa"}});
+        assert!(!super::looks_up_pr("", "app", &prefs, &qa));
+        assert!(!super::looks_up_pr("develop", "app", &prefs, &qa));
+        assert!(!super::looks_up_pr("web-dev", "app", &prefs, &qa));
+        assert!(!super::looks_up_pr("feat-top", "app", &prefs, &qa));
+        assert!(!super::looks_up_pr("release", "app", &prefs, &qa));
+        assert!(super::looks_up_pr("PSQ-1-qa", "app", &prefs, &qa));
+        assert!(super::looks_up_pr("PSQ-2-fix", "app", &prefs, &qa));
+    }
     use super::ticket_branch;
     use std::process::Command;
 
